@@ -1,4 +1,4 @@
-// 정적 빌드(--mode static) 전용 Vite 플러그인: 매니페스트·아이콘·sw.js 를 산출물에 더하고 index.html 에 링크를 주입한다.
+// 정적 빌드(npm run build) 전용 Vite 플러그인: 매니페스트·아이콘·sw.js 를 산출물에 더하고 index.html 에 링크를 주입한다.
 import type { Plugin } from 'vite';
 import { buildServiceWorker, pickPrecache, versionHash, type OutFile } from './build';
 import { ICON_FILES, PWA_BG, readIcon } from './icons';

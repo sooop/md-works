@@ -12,7 +12,6 @@ import { openListImport } from '../tableListUi.svelte';
 import { savePdf } from '../export/pdf';
 
 export interface AppCommandCtx {
-  server: boolean;
   /** 열 수 있는 글 목록(경로 또는 id, 화면에 보일 이름) */
   docs: () => { id: string; label: string }[];
   openDoc: (id: string) => void;

@@ -9,7 +9,7 @@ import { followRename, expandFolder } from './docTree.svelte';
 import { searchComments } from './search/commentSearch';
 import { exportDocx, exportEpub, exportHtml, isImportable, readImport } from './docx-flow';
 import { IMPORT_ACCEPT, IMPORT_LABEL } from './pandoc/importFormats';
-import { buildMatcher, searchText } from '../../server/searchCore.js';
+import { buildMatcher, searchText } from './search/searchCore.js';
 import type { SearchResponse } from './search/types';
 import { snapshot, allContents } from './history';
 import { backoffMs, conflictAction, goneAction, versionLabel, TAB_CONFLICT_BUTTONS, GONE_BUTTONS } from './saveSafety';

@@ -4,7 +4,7 @@ import { applyBundleWith, buildBundleWith, previewBundleWith, MAX_KEPT_DELETED_C
 import { mergeTombstones } from '../../src/lib/bundle/merge';
 import { parseBundle } from '../../src/lib/bundle/parse';
 import { clearDocGone, listTombstones, recordDocGone, recordDocsGone, tombId } from '../../src/lib/bundle/tombstones';
-import { standaloneDevice, serverDevice, ver, type Device } from './helpers';
+import { standaloneDevice, ver, type Device } from './helpers';
 import { createIdbStore } from '../../src/lib/works/idbStore';
 import { ID_RE } from '../../src/lib/bundle/records';
 import type { Snippet, Thread } from '../../src/lib/works/types';
@@ -67,7 +67,8 @@ describe('묘비 병합 규칙(순수 함수)', () => {
   });
 });
 
-describe.each([['스탠드얼론', standaloneDevice], ['서버', serverDevice]] as const)('글 삭제 전파 — %s 호스트', (_label, make) => {
+describe('글 삭제 전파 — 스탠드얼론 호스트', () => {
+  const make = async () => standaloneDevice();
   it('내보내기에 묘비를 싣고, 같은 이름의 글이 있으면 싣지 않는다', async () => {
     const A = await make();
     await A.putDoc('글.md', '본문', T);
@@ -193,9 +194,9 @@ describe.each([['스탠드얼론', standaloneDevice], ['서버', serverDevice]] 
   });
 });
 
-describe('서버 → 스탠드얼론 이름 변환', () => {
-  it('폴더 안의 글을 서버에서 지우면 스탠드얼론의 같은 경로 글이 삭제 후보가 된다', async () => {
-    const S = await serverDevice();
+describe('폴더 글 삭제 전파', () => {
+  it('폴더 안의 글을 한 기기에서 지우면 스탠드얼론의 같은 경로 글이 삭제 후보가 된다', async () => {
+    const S = standaloneDevice();
     const H = standaloneDevice();
     await S.putDoc('폴더/글.md', '본문', T);
     await applyBundleWith(H.host, await build(S, T + 1), {}, T + 2);

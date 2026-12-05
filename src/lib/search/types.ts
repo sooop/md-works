@@ -1,4 +1,4 @@
-import type { LineMatch } from '../../../server/searchCore.js';
+import type { LineMatch } from './searchCore.js';
 
 export type { LineMatch };
 

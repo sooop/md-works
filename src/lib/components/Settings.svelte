@@ -18,7 +18,7 @@
   import Check from '@lucide/svelte/icons/check';
   import {
     settings, persistSettings, applyTheme,
-    type Theme, type ImageMode,
+    type Theme,
   } from '../store.svelte';
   import { TRASH_DAY_OPTIONS } from '../trash';
   import { design, setTypo, selectPreset } from '../design/state.svelte';
@@ -32,7 +32,7 @@
   import Switch from './Switch.svelte';
   import { modal } from '../modal';
 
-  let { server = false, trigger = true, open = $bindable(false) }: { server?: boolean; trigger?: boolean; open?: boolean } = $props();
+  let { trigger = true, open = $bindable(false) }: { trigger?: boolean; open?: boolean } = $props();
 
   const FONT = TYPO_SPEC.fontSize as NumSpec;
   const WIDTH = TYPO_SPEC.contentWidth as NumSpec;
@@ -49,8 +49,8 @@
   let q = $state('');
   let searchEl = $state<HTMLInputElement>();
 
-  // 검색에 걸릴 항목(분류 · 이름 · 설명에 들어 있는 낱말). 서버 전용 항목은 서버 모드에서만 센다.
-  const rows: { id: string; cat: Cat; text: string; server?: boolean; std?: boolean }[] = [
+  // 검색에 걸릴 항목(분류 · 이름 · 설명에 들어 있는 낱말).
+  const rows: { id: string; cat: Cat; text: string }[] = [
     { id: 'theme', cat: 'view', text: '테마 라이트 다크 시스템 밝기 색 화면' },
     { id: 'fontSize', cat: 'view', text: '글자 크기 폰트 서체 크기 본문' },
     { id: 'width', cat: 'view', text: '본문 폭 너비 넓이 가로 창 폭' },
@@ -58,10 +58,8 @@
     ...(__ANIM__ ? [{ id: 'anim', cat: 'view' as Cat, text: '애니메이션 효과 모션 전환 flash 깜빡임 움직임' }] : []),
     { id: 'count', cat: 'write', text: '글자 수 공백 포함 제외 상태 표시줄 세기' },
     { id: 'tablefmt', cat: 'write', text: '표 복사 형식 tsv csv 탭 쉼표 엑셀 기본 복사' },
-    { id: 'image', cat: 'write', text: '이미지 삽입 방식 파일 assets base64 붙여넣기', server: true },
     { id: 'colors', cat: 'snippet', text: '글감 색 색상 라벨 필터 포스트잇' },
-    { id: 'autosave', cat: 'save', text: '자동 저장 저장 입력 후', server: true },
-    { id: 'trash', cat: 'save', text: '휴지통 보관 기간 자동 삭제 일 완전 삭제', std: true },
+    { id: 'trash', cat: 'save', text: '휴지통 보관 기간 자동 삭제 일 완전 삭제' },
     { id: 'backup', cat: 'save', text: '백업 가져오기 내보내기 번들 텔레그램 복원' },
     { id: 'preset', cat: 'design', text: '디자인 프리셋 팔레트 색상 테마 모음' },
     { id: 'editor', cat: 'design', text: '디자인 편집기 서체 간격 제목 인용 코드 표 색 직접 편집 불러오기 내보내기' },
@@ -69,7 +67,7 @@
   const needle = $derived(q.trim().toLowerCase());
   const matches = (id: string) => {
     const r = rows.find((x) => x.id === id);
-    if (!r || (r.server && !server) || (r.std && server)) return false;
+    if (!r) return false;
     return !needle || `${cats.find((c) => c.id === r.cat)?.label} ${r.text}`.toLowerCase().includes(needle);
   };
   const catShown = (c: Cat) => (needle ? rows.some((r) => r.cat === c && matches(r.id)) : active === c);
@@ -82,15 +80,9 @@
     { id: 'light', label: '라이트', icon: Sun },
     { id: 'dark', label: '다크', icon: Moon },
   ];
-  const modes: [ImageMode, string, string][] = [
-    ['file', '파일로 분리', '노트 폴더의 assets 폴더에 이미지 파일로 저장'],
-    ['base64', '문서에 포함', 'Base64 로 문서 안에 넣어 글 하나로 유지'],
-  ];
 
   function setTheme(t: Theme) { settings.theme = t; applyTheme(); persistSettings(); }
-  function setMode(m: ImageMode) { settings.imageMode = m; persistSettings(); }
   function setTrashDays(d: number) { settings.trashDays = d; persistSettings(); }
-  function setAutosave(v: boolean) { settings.autosave = v; persistSettings(); }
   function setTableFmt(f: 'tsv' | 'csv') { settings.tableCopyFormat = f; persistSettings(); }
   function setColors(v: boolean) { settings.snippetColors = v; persistSettings(); }
   function setRightHover(v: boolean) { settings.rightHover = v; persistSettings(); }
@@ -221,18 +213,6 @@
                   </div>
                 </div>
               {/if}
-              {#if server && matches('image')}
-                <div class="srow col">
-                  <div class="s-text"><b>이미지 삽입 방식</b><small>붙여넣거나 끌어다 놓은 이미지를 어떻게 저장할지.</small></div>
-                  <div class="cards two" role="radiogroup" aria-label="이미지 삽입 방식">
-                    {#each modes as [v, l, d] (v)}
-                      <button role="radio" aria-checked={settings.imageMode === v} class="card left" class:on={settings.imageMode === v} onclick={() => setMode(v)}>
-                        <span class="ct"><b>{l}</b>{#if settings.imageMode === v}<Check size={14} class="ck" />{/if}</span><small>{d}</small>
-                      </button>
-                    {/each}
-                  </div>
-                </div>
-              {/if}
             </section>
           {/if}
 
@@ -251,16 +231,10 @@
           {#if catShown('save')}
             <section>
               <h3><DatabaseBackup size={16} /> 저장과 백업</h3>
-              {#if server && matches('autosave')}
-                <div class="srow">
-                  <div class="s-text"><b>자동 저장</b><small>입력이 0.7초 멈추면 저장하고, 계속 쓰는 중에도 10초마다 저장합니다.</small></div>
-                  <Switch size="lg" checked={settings.autosave} label="자동 저장" onchange={setAutosave} />
-                </div>
-              {/if}
-              {#if !server && !needle}
+              {#if !needle}
                 <div class="srow"><div class="s-text"><b>저장 위치</b><small>문서는 입력할 때마다 이 브라우저(IndexedDB)에 자동으로 저장됩니다. 다른 기기로 옮기려면 백업 파일을 내보내세요.</small></div></div>
               {/if}
-              {#if !server && matches('trash')}
+              {#if matches('trash')}
                 <div class="srow col">
                   <div class="s-text"><b>휴지통 보관 기간</b><small>삭제한 글·폴더를 이 기간 동안 휴지통에 두었다가 자동으로 완전 삭제합니다. 앱을 열 때와 휴지통을 열 때 정리합니다.</small></div>
                   <div class="cards" role="radiogroup" aria-label="휴지통 보관 기간">

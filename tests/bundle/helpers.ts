@@ -1,16 +1,7 @@
-// 번들 테스트 공용 도구: 가짜 IndexedDB 위의 스탠드얼론 '기기'와 임시 폴더 위의 서버 '기기'
+// 번들 테스트 공용 도구: 가짜 IndexedDB 위의 스탠드얼론 '기기'
 import 'fake-indexeddb/auto';
-import http from 'node:http';
-import fs from 'node:fs/promises';
-import os from 'node:os';
-import path from 'node:path';
-import type { AddressInfo } from 'node:net';
-import { afterAll } from 'vitest';
-import { createApi } from '../../server/api.js';
 import { createIdbStore } from '../../src/lib/works/idbStore';
-import { createSidecarStore } from '../../src/lib/works/sidecarStore';
 import { createStandaloneHost } from '../../src/lib/bundle/hosts/standalone';
-import { createServerHost } from '../../src/lib/bundle/hosts/server';
 import type { BundleHost } from '../../src/lib/bundle/host';
 import type { WorksStore } from '../../src/lib/works/store';
 import type { Version } from '../../src/lib/works/types';
@@ -95,62 +86,6 @@ export function standaloneDevice(extra: { design?: { current(): string; apply(d:
     },
     async images() { return tx<{ id: string; blob: Blob }[]>('images', 'readonly', (s) => s.getAll()); },
   } as Device & { dbName: string; applied: number; images(): Promise<{ id: string; blob: Blob }[]> };
-  return device;
-}
-
-// ---- 서버 ----
-const servers: http.Server[] = [];
-const dirs: string[] = [];
-afterAll(async () => {
-  await Promise.all(servers.map((s) => new Promise((r) => s.close(r))));
-  await Promise.all(dirs.map((d) => fs.rm(d, { recursive: true, force: true })));
-});
-
-export async function bootServer() {
-  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'works-bundle-'));
-  dirs.push(root);
-  const api = createApi(root);
-  const server = http.createServer((req, res) => { void api(req, res); });
-  await new Promise<void>((r) => server.listen(0, '127.0.0.1', r));
-  servers.push(server);
-  return { root, base: `http://127.0.0.1:${(server.address() as AddressInfo).port}` };
-}
-
-export async function serverDevice(): Promise<Device & { root: string; base: string }> {
-  const { root, base } = await bootServer();
-  const store = createSidecarStore(base);
-  const host = createServerHost({ base, store: () => store });
-  const abs = (name: string) => path.join(root, ...name.split('/'));
-  const walk = async (dir: string, out: string[] = []) => {
-    for (const e of await fs.readdir(dir, { withFileTypes: true })) {
-      if (e.name.startsWith('.')) continue;
-      if (e.isDirectory()) { if (e.name !== 'assets') await walk(path.join(dir, e.name), out); } else if (e.name.endsWith('.md')) out.push(path.relative(root, path.join(dir, e.name)).split(path.sep).join('/'));
-    }
-    return out;
-  };
-  const device: Device & { root: string; base: string } = {
-    host, store, root, base,
-    async putDoc(name, content, updated) {
-      await fs.mkdir(path.dirname(abs(name)), { recursive: true });
-      await fs.writeFile(abs(name), content, 'utf8');
-      const t = new Date(updated);
-      await fs.utimes(abs(name), t, t);
-      return name;
-    },
-    async doc(name) { return fs.readFile(abs(name), 'utf8').catch(() => undefined); },
-    async key(name) { return (await device.doc(name)) === undefined ? undefined : name; },
-    async names() { return (await walk(root)).sort(); },
-    async versions(name) {
-      return (await store.list<Version>('versions', name)).map((v) => ({ ...v, text: decompress(v.content, v.enc) })).sort((a, b) => a.ts - b.ts);
-    },
-    async addImage(docName, data) {
-      const dir = path.posix.dirname(docName);
-      const rel = path.posix.join(dir === '.' ? '' : dir, 'assets', docName.replace(/^.*\//, '').replace(/\.md$/, ''), 'pic.png');
-      await fs.mkdir(path.dirname(abs(rel)), { recursive: true });
-      await fs.writeFile(abs(rel), data);
-      return rel;
-    },
-  };
   return device;
 }
 

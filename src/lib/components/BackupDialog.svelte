@@ -17,19 +17,18 @@
   import BundleDeletions from './BundleDeletions.svelte';
   import { BundleCryptoError } from '../bundle/crypto';
   import { checkPasswordPair } from '../bundle/passwordInput';
-  import { NOTIFY_DAY_CHOICES, folderBackupKind, isFailing, type PathStatus } from '../bundle/backupLogic';
+  import { NOTIFY_DAY_CHOICES, isFailing, type PathStatus } from '../bundle/backupLogic';
   import { MIN_AUTO_MINUTES, getMe, sendMessage } from '../bundle/telegram';
   import {
     backup, backupUi, ago, lastBackupAt, hasUnbacked, isStale, telegramStale, keyAvailable, exportToFile, readImportSource, decodeImportSource, needsPassword, type ImportSource,
     persistTelegram, persistBackupSettings, telegramReady, uploadToTelegram, resumeTelegramUpload, canResumeTelegram, resumeMissesChange, startBackupScheduler, pathStatus,
-    listFolderBackups, backupToFolder, folderBackupUrl, fetchFolderBackup, showNotice, clearNotice,
-    FOLDER_DEFAULT_MINUTES, type FolderBackup, type BackupTab,
+    showNotice, clearNotice, type BackupTab,
   } from '../bundle/backupState.svelte';
 
   import { phaseLabel, phaseTone } from 'sync-kit';
   import { sync, syncUi, pause as pauseSync, resume as resumeSync } from '../sync/state.svelte';
 
-  let { server = false, trigger = true }: { server?: boolean; trigger?: boolean } = $props();
+  let { trigger = true }: { trigger?: boolean } = $props();
 
   const hasKey = keyAvailable();
   let exportKind = $state<'enc' | 'pw' | 'zip'>(hasKey ? 'enc' : 'zip');
@@ -291,61 +290,20 @@
     }
   }
 
-  // ---- 서버 노트 폴더 백업 ----
-  let folderList = $state<FolderBackup[]>([]);
-  async function refreshFolder() {
-    if (!server) return;
-    try { folderList = await listFolderBackups(); } catch (e) { fail(`폴더 백업 목록을 읽지 못했습니다: ${errMsg(e)}`); }
-  }
-  async function folderNow() {
-    clearNotice();
-    busy = '노트 폴더에 백업하는 중…';
-    try {
-      const name = await backupToFolder();
-      ok(`노트 폴더에 백업했습니다: ${name}`);
-      await refreshFolder();
-    } catch (e) {
-      fail(`노트 폴더에 백업하지 못했습니다: ${errMsg(e)}`);
-    } finally {
-      busy = '';
-    }
-  }
-  /** 폴더 백업 하나를 서버에서 받아 가져오기 탭의 미리보기 → '병합 적용' 흐름으로 넘긴다 */
-  async function restoreFolder(f: FolderBackup) {
-    clearNotice();
-    busy = `${f.name} 을(를) 받는 중…`;
-    let file: File;
-    try {
-      file = await fetchFolderBackup(f.name);
-    } catch (e) {
-      fail(`'${f.name}' 을(를) 받지 못했습니다: ${errMsg(e)}`);
-      busy = '';
-      return;
-    }
-    if (await loadFiles([file])) {
-      selectTab('transfer');
-      ok(`'${f.name}' 을(를) 읽었습니다. 미리보기를 확인한 뒤 병합 적용을 누르세요`);
-    }
-  }
-
-  $effect(() => { if (backupUi.open) void refreshFolder(); });
-
   onMount(() => { startBackupScheduler(); });
 
   const fmtTime = (ts: number) => (ts ? new Date(ts).toLocaleString('ko-KR') : '없음');
-  const fmtSize = (n: number) => (n >= 1048576 ? `${(n / 1048576).toFixed(1)}MB` : `${Math.max(1, Math.round(n / 1024))}KB`);
   const close = () => { backupUi.open = false; clearNotice(); clearExportPw(); cancelPassword(); };
   const dotOn = $derived(isStale());
   const tgStatus = $derived(pathStatus('telegram'));
-  const folderStatus = $derived(pathStatus('folder'));
   const exportStatus = $derived(pathStatus('export'));
   // '자동 백업' 탭에 문제가 있으면 탭 제목에 점을 단다
   // 기기 간 동기화는 스탠드얼론에서만 있다. 자동 동기화는 켜고 끄기만 여기서 하고, 연결·키·사용량은 동기화 대화상자(다른 모달)에서 다룬다
-  const syncConnected = $derived(!server && !!sync.config);
+  const syncConnected = $derived(!!sync.config);
   const syncTone = $derived(phaseTone(sync.status.phase));
   const syncProblem = $derived(syncConnected && sync.enabled && sync.status.phase === 'error');
   const toggleSync = (on: boolean) => { if (on) resumeSync(); else pauseSync(); };
-  const autoProblem = $derived(isFailing(tgStatus) || telegramStale() || (server && isFailing(folderStatus)) || syncProblem);
+  const autoProblem = $derived(isFailing(tgStatus) || telegramStale() || syncProblem);
 </script>
 
 {#snippet statusLine(label: string, s: PathStatus, stale = false)}
@@ -378,21 +336,19 @@
         {#if hasUnbacked()}<span class="warn"> · 이후 변경이 있습니다</span>{:else if lastBackupAt()}<span class="ok"> · 최신 상태입니다</span>{/if}
       </p>
 
-      {#if !server}
-        <!-- 기기 간 동기화: 탭과 무관한 독립 영역. 상태·자동 토글만 여기서 다루고 연결·키·사용량은 상세 관리 패널에서 한다 -->
-        <section class="syncbox" aria-labelledby="bk-h-sync">
-          <div class="syncrow">
-            <h3 id="bk-h-sync">기기 간 동기화</h3>
-            <button class="small" disabled={!!busy} onclick={() => (syncUi.open = true)}>{syncConnected ? '상세 관리 패널 열기' : '연결하기…'}</button>
-          </div>
-          {#if syncConnected}
-            <p class="line" class:ok={syncTone === 'ok'} class:warn={syncProblem}>{phaseLabel(sync.status)}{#if sync.status.lastSyncAt}<span class="hint"> · 마지막 동기화 {ago(sync.status.lastSyncAt)}</span>{/if}</p>
-            <Switch checked={sync.enabled} onchange={toggleSync}>자동 동기화 (끄면 멈춥니다)</Switch>
-          {:else}
-            <p class="hint">같은 키를 쓰는 기기끼리 글·글감·코멘트를 암호화해 공유합니다. 아직 연결되지 않았습니다.</p>
-          {/if}
-        </section>
-      {/if}
+      <!-- 기기 간 동기화: 탭과 무관한 독립 영역. 상태·자동 토글만 여기서 다루고 연결·키·사용량은 상세 관리 패널에서 한다 -->
+      <section class="syncbox" aria-labelledby="bk-h-sync">
+        <div class="syncrow">
+          <h3 id="bk-h-sync">기기 간 동기화</h3>
+          <button class="small" disabled={!!busy} onclick={() => (syncUi.open = true)}>{syncConnected ? '상세 관리 패널 열기' : '연결하기…'}</button>
+        </div>
+        {#if syncConnected}
+          <p class="line" class:ok={syncTone === 'ok'} class:warn={syncProblem}>{phaseLabel(sync.status)}{#if sync.status.lastSyncAt}<span class="hint"> · 마지막 동기화 {ago(sync.status.lastSyncAt)}</span>{/if}</p>
+          <Switch checked={sync.enabled} onchange={toggleSync}>자동 동기화 (끄면 멈춥니다)</Switch>
+        {:else}
+          <p class="hint">같은 키를 쓰는 기기끼리 글·글감·코멘트를 암호화해 공유합니다. 아직 연결되지 않았습니다.</p>
+        {/if}
+      </section>
 
       <div class="sidetabs bk-tabs" role="tablist" aria-label="백업 구분">
         {#each TABS as t (t.id)}
@@ -481,7 +437,7 @@
           {/if}
 
           {#if preview}
-            <p class="line"><b>{importName}</b> — {new Date(preview.createdAt).toLocaleString('ko-KR')} · {preview.mode === 'server' ? '서버' : '스탠드얼론'}에서 만듦</p>
+            <p class="line"><b>{importName}</b> — {new Date(preview.createdAt).toLocaleString('ko-KR')} · {preview.mode === 'server' ? '서버 버전' : '앱'}에서 만듦</p>
             <div class="tbl-wrap">
               <table aria-label="병합 미리보기 요약">
                 <thead><tr>{#each ACTIONS as a}<th>글 {ACTION_LABEL[a]}</th>{/each}<th>글감 추가/갱신</th><th>스레드 추가/갱신</th><th>이력 추가</th></tr></thead>
@@ -548,41 +504,6 @@
 
       <!-- 자동 백업 -->
       <div class="tabpane bk-pane" role="tabpanel" id={panelId('auto')} aria-labelledby={tabId('auto')} hidden={tab !== 'auto'}>
-        {#if server}
-          <section aria-labelledby="bk-h-folder">
-            <h3 id="bk-h-folder">노트 폴더 백업</h3>
-            <p class="hint">노트 폴더의 숨김 폴더 <code>.works-backup/</code> 에 저장합니다. 최근 10개는 모두, 48시간 안은 시간당 1개, 30일 안은 하루 1개만 남깁니다.</p>
-            <Switch bind:checked={backup.folderAuto} onchange={persistBackupSettings}>자동 백업 (변경이 있을 때만)</Switch>
-            <label class="field"><span>간격(분, 최소 {MIN_AUTO_MINUTES}, 기본 {FOLDER_DEFAULT_MINUTES})</span>
-              <input type="number" min={MIN_AUTO_MINUTES} step="5" bind:value={backup.folderIntervalMin} onchange={persistBackupSettings} />
-            </label>
-            {@render statusLine('마지막 성공', folderStatus)}
-            <button class="primary" disabled={!!busy} onclick={folderNow}>지금 백업</button>
-            {#if folderList.length}
-              <div class="tbl-wrap list tall">
-                <table aria-label="폴더 백업 목록">
-                  <thead><tr><th>시각</th><th>크기</th><th>형식</th><th></th></tr></thead>
-                  <tbody>
-                    {#each folderList as f (f.name)}
-                      <tr>
-                        <td title={f.name}>{fmtTime(f.mtime)}</td>
-                        <td>{fmtSize(f.size)}</td>
-                        <td>{folderBackupKind(f.name) === 'mwb' ? '암호화 (.mwb)' : 'zip'}</td>
-                        <td class="ops">
-                          <button class="small" disabled={!!busy} onclick={() => restoreFolder(f)} aria-label={`복원… (${fmtTime(f.mtime)} 백업)`}>복원…</button>
-                          <a href={folderBackupUrl(f.name)} download={f.name} aria-label={`받기 (${fmtTime(f.mtime)} 백업)`}>받기</a>
-                        </td>
-                      </tr>
-                    {/each}
-                  </tbody>
-                </table>
-              </div>
-            {:else}
-              <p class="hint">아직 폴더 백업이 없습니다.</p>
-            {/if}
-          </section>
-        {/if}
-
         <section aria-labelledby="bk-h-tg">
           <h3 id="bk-h-tg">텔레그램</h3>
           <p class="hint">
@@ -670,12 +591,10 @@
   .actions.left { justify-content: flex-start; }
   .tbl-wrap { width: 100%; overflow-x: auto; }
   .tbl-wrap.list { max-height: 180px; overflow-y: auto; }
-  .tbl-wrap.list.tall { max-height: 240px; }
   table { border-collapse: collapse; font-size: 12.5px; width: 100%; }
   th, td { border: 1px solid var(--border); padding: 4px 8px; text-align: left; white-space: nowrap; }
   thead th { position: sticky; top: 0; background: var(--bg); }
   td.warn { font-weight: 600; }
-  td.ops { display: flex; gap: 10px; align-items: center; border: 0; border-bottom: 1px solid var(--border); }
   button.small { padding: 2px 8px; font-size: 12px; }
   code { font-family: var(--font-code); }
 </style>

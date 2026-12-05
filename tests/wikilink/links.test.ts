@@ -1,7 +1,6 @@
-import { describe, it, expect, vi, afterEach } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { LinkCache, backlinksFromSources, backlinksFromLines, outgoingLinks, snippetAround } from '../../src/lib/wikilink/links';
 import * as parse from '../../src/lib/wikilink/parse';
-import { createServerLinkHost } from '../../src/lib/wikilink/serverHost';
 
 const docs = [{ path: '회의록' }, { path: 'a/기획' }, { path: 'b/기획' }, { path: '일지' }];
 
@@ -72,40 +71,5 @@ describe('outgoingLinks', () => {
     expect(r.map((o) => [o.target, o.res.kind, o.count])).toEqual([
       ['회의록', 'ok', 2], ['기획', 'ambiguous', 1], ['없는 글', 'missing', 1],
     ]);
-  });
-});
-
-describe('서버 호스트 검색', () => {
-  afterEach(() => vi.unstubAllGlobals());
-  const reply = (body: unknown, ok = true) => vi.fn(async () => ({ ok, status: ok ? 200 : 409, json: async () => body }));
-  const deps = { paths: () => [], openPath: () => '', content: () => '', save: async () => true, restore: async () => {}, open: async () => {}, create: async () => {} };
-
-  it('상한(truncated)이 있으면 candidates 는 전부 훑게 undefined', async () => {
-    vi.stubGlobal('fetch', reply({ results: [{ path: 'a.md', matches: [], more: false }], count: 500, truncated: true }));
-    expect(await createServerLinkHost(deps).candidates!()).toBeUndefined();
-  });
-
-  it('상한이 없으면 `[[` 가 든 파일(과 열린 글)만', async () => {
-    vi.stubGlobal('fetch', reply({ results: [{ path: 'a.md', matches: [], more: false }], count: 1, truncated: false }));
-    expect((await createServerLinkHost({ ...deps, openPath: () => 'b.md' }).candidates!())!.sort()).toEqual(['a.md', 'b.md']);
-  });
-
-  it('searchLines 는 줄을 모으고 파일당 상한(more)도 truncated 로 알린다', async () => {
-    const f = reply({ results: [{ path: 'x/일지.md', matches: [{ line: 4, text: '[[회의록]]' }], more: true }], count: 1, truncated: false });
-    vi.stubGlobal('fetch', f);
-    const r = await createServerLinkHost(deps).searchLines!('회의록', new AbortController().signal);
-    expect(r).toEqual({ hits: [{ key: 'x/일지.md', path: 'x/일지', line: 4, text: '[[회의록]]' }], truncated: true });
-    const url = decodeURIComponent((f.mock.calls[0] as unknown[])[0] as string);
-    expect(url).toContain('re=1');
-    expect(url).toContain('회의록');
-  });
-
-  it('읽지 않은 글은 쓰지 않고, 서버가 거절하면 false', async () => {
-    const h = createServerLinkHost(deps);
-    vi.stubGlobal('fetch', reply({ content: '원문', mtime: 5 }));
-    expect(await h.write('a.md', 'x')).toBe(false); // 읽기 전
-    expect(await h.read('a.md')).toBe('원문');
-    vi.stubGlobal('fetch', reply({ message: '충돌' }, false));
-    expect(await h.write('a.md', '바꿈')).toBe(false);
   });
 });

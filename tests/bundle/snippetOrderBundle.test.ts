@@ -3,7 +3,7 @@ import { unzipSync, strFromU8, zipSync, strToU8 } from 'fflate';
 import { applyBundleWith, buildBundleWith } from '../../src/lib/bundle/core';
 import { cleanSnippet, cleanOrders } from '../../src/lib/bundle/records';
 import { detachSnippetsFrom } from '../../src/lib/bundle/docRemoval';
-import { standaloneDevice, serverDevice } from './helpers';
+import { standaloneDevice } from './helpers';
 import type { Snippet } from '../../src/lib/works/types';
 
 const T = 1_700_000_000_000;
@@ -46,18 +46,7 @@ describe('번들 왕복·병합', () => {
     const kb = (await B.key('글.md'))!;
     expect(kb).not.toBe(ka);
     expect((await B.store.get<Snippet>('snippets', 's1'))!.orders).toEqual({ [kb]: 2.5 });
-  });
-  it('서버 → 스탠드얼론: 경로 키 ↔ 이름', async () => {
-    const S = await serverDevice();
-    const B = standaloneDevice();
-    await S.putDoc('글.md', '본문', T);
-    const ks = (await S.key('글.md'))!;
-    await S.store.put('snippets', snip('s1', { attachedDocs: [ks], orders: { [ks]: -3 } }));
-    await applyBundleWith(B.host, await build(S, T + 1), {}, T + 2);
-    const kb = (await B.key('글.md'))!;
-    expect((await B.store.get<Snippet>('snippets', 's1'))!.orders).toEqual({ [kb]: -3 });
-  });
-  it('orders 없는 기존 번들도 정상 가져오기', async () => {
+  });  it('orders 없는 기존 번들도 정상 가져오기', async () => {
     const B = standaloneDevice();
     const zip = zipSync({
       'manifest.json': strToU8(JSON.stringify({ schema: 'md-works-bundle', version: 1, createdAt: T, mode: 'standalone', app: 'md-works' })),

@@ -3,7 +3,7 @@
 import { Plugin, PluginKey, type EditorState, type Transaction } from '@milkdown/kit/prose/state';
 import { Decoration, DecorationSet, type EditorView } from '@milkdown/kit/prose/view';
 import { Fragment, type Node as PMNode } from '@milkdown/kit/prose/model';
-import { buildMatcher, type SearchOpts } from '../../../server/searchCore.js';
+import { buildMatcher, type SearchOpts } from './searchCore.js';
 import { replacementFor } from './replaceText';
 
 // m: 정규식 모드에서만 둔다(바꿀 말의 $1 같은 캡처 참조를 풀 때 쓴다)

@@ -1,5 +1,5 @@
 // 코멘트(스레드) 메시지 검색. 본문 검색과 같은 규칙(buildMatcher/searchText)을 쓴다.
-import { buildMatcher, searchText } from '../../../server/searchCore.js';
+import { buildMatcher, searchText } from './searchCore.js';
 import type { WorksStore } from '../works/store';
 import type { Thread } from '../works/types';
 import type { CommentHit } from './types';

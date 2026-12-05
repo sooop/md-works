@@ -20,7 +20,6 @@ import {
 } from './telegram';
 
 const KEY = 'works.backup';
-const isServer = () => typeof __MODE__ !== 'undefined' && __MODE__ === 'server';
 
 export const FOLDER_DEFAULT_MINUTES = 15;
 
@@ -286,63 +285,7 @@ export async function resumeTelegramUpload(): Promise<string> {
   return sendAndRecord(bytes, r.caption, r.startedAt, r);
 }
 
-// ---- 서버 노트 폴더 백업(.works-backup/) ----
-export interface FolderBackup { name: string; size: number; mtime: number }
-let folderAttempt = 0;
-let folderFailToasted = false;
-let folderFailures = 0; // 연속 실패 횟수 — 다음 시도 간격을 늘린다(성공하면 0)
-
-async function apiJson<T>(url: string, init?: RequestInit): Promise<T> {
-  const res = await fetch(url, init);
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(data.error ?? `요청 실패 (${res.status})`);
-  return data as T;
-}
-
-export async function listFolderBackups(): Promise<FolderBackup[]> {
-  return (await apiJson<{ backups: FolderBackup[] }>('/api/backups')).backups;
-}
-export const folderBackupUrl = (name: string) => `/api/backup/file?name=${encodeURIComponent(name)}`;
-export const isFolderBackupName = (n: string) => SERVER_BACKUP_NAME_RE.test(n);
-
-/** 폴더 백업 하나를 서버에서 받아 File 로 돌려준다(복원 = 이 파일을 기존 가져오기 흐름에 넘긴다) */
-export async function fetchFolderBackup(name: string): Promise<File> {
-  if (!isFolderBackupName(name)) throw new Error('올바른 백업 파일 이름이 아닙니다');
-  const res = await fetch(folderBackupUrl(name));
-  if (!res.ok) {
-    const data = await res.json().catch(() => ({}));
-    throw new Error(data.error ?? `요청 실패 (${res.status})`);
-  }
-  return new File([await res.arrayBuffer()], name, { type: 'application/octet-stream' });
-}
-
-/** 지금 노트 폴더(.works-backup/)에 번들을 저장한다. 키가 있으면 .mwb, 없으면 zip. */
-export async function backupToFolder(): Promise<string> {
-  const startedAt = Date.now();
-  folderAttempt = startedAt;
-  try {
-    const { bytes } = await makeBundle(hasBundleKey());
-    // 서버가 MAX_BACKUP 으로 막는 크기는 올리기 전에 알린다(413 을 간격마다 되풀이하지 않게)
-    if (bytes.length > FOLDER_BACKUP_LIMIT) {
-      throw new Error(`번들이 ${FOLDER_BACKUP_LIMIT / 1024 / 1024}MB 를 넘어 폴더 백업을 할 수 없습니다 (${(bytes.length / 1024 / 1024).toFixed(1)}MB). 파일로 내보내 보관하세요`);
-    }
-    const r = await apiJson<{ name: string }>('/api/backup', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/octet-stream' },
-      body: bytes as BodyInit,
-    });
-    noteSuccess('folder', startedAt);
-    folderFailToasted = false;
-    folderFailures = 0;
-    return r.name;
-  } catch (e) {
-    folderFailures++;
-    noteFailure('folder', e);
-    throw e;
-  }
-}
-
-// ---- 스케줄러(자동 올리기·폴더 백업) + 시작 알림 ----
+// ---- 스케줄러(자동 올리기) + 시작 알림 ----
 let timer: ReturnType<typeof setInterval> | undefined;
 let busy = false;
 let notified = false; // 이 세션에서 시작 알림은 한 번만
@@ -370,15 +313,6 @@ async function tick() {
         reportAuto('success', `텔레그램에 자동으로 올렸습니다: ${name}`, false);
       } catch (e) {
         tgFailToasted = reportAuto('error', `텔레그램 자동 올리기를 하지 못했습니다: ${errMsg(e)}`, tgFailToasted);
-      }
-    }
-    if (isServer() && backup.folderAuto
-      && isUploadDue({ now: Date.now(), lastChange: backup.lastChange, lastSuccess: backup.lastFolder, lastAttempt: folderAttempt, intervalMin: backup.folderIntervalMin, failures: folderFailures })) {
-      try {
-        const name = await backupToFolder();
-        reportAuto('success', `노트 폴더에 자동으로 백업했습니다: ${name}`, false);
-      } catch (e) {
-        folderFailToasted = reportAuto('error', `노트 폴더 자동 백업을 하지 못했습니다: ${errMsg(e)}`, folderFailToasted);
       }
     }
   } finally {

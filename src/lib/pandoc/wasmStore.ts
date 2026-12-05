@@ -23,10 +23,8 @@ function req<T>(r: IDBRequest<T>): Promise<T> {
 }
 
 export const PANDOC_VERSION = '1.1.0'
-// 서버 버전은 로컬 서버가 node_modules 의 wasm 을 직접 제공한다(외부 요청 없음).
-// 스탠드얼론은 첫 사용 때만 unpkg 에서 받아 IndexedDB 에 캐시한다.
-const WASM_URL =
-  __MODE__ === 'server' ? '/api/pandoc.wasm' : `https://unpkg.com/pandoc-wasm@${PANDOC_VERSION}/src/pandoc.wasm`
+// 첫 사용 때만 unpkg 에서 받아 IndexedDB 에 캐시한다.
+const WASM_URL = `https://unpkg.com/pandoc-wasm@${PANDOC_VERSION}/src/pandoc.wasm`
 // gzip 전송이라 Content-Length를 믿을 수 없다 — 진행률 분모로 쓰는 원본(비압축) 크기 실측값
 export const WASM_BYTES_HINT = 58_617_582
 
@@ -63,7 +61,6 @@ function openWasmDb(): Promise<IDBDatabase> {
 }
 
 async function readCached(version: string): Promise<ArrayBuffer | null> {
-  if (__MODE__ === 'server') return null
   try {
     const db = await openWasmDb()
     const tx = db.transaction(STORE, 'readonly')
@@ -75,7 +72,6 @@ async function readCached(version: string): Promise<ArrayBuffer | null> {
 }
 
 async function writeCached(version: string, bytes: ArrayBuffer): Promise<void> {
-  if (__MODE__ === 'server') return
   try {
     const db = await openWasmDb()
     await new Promise<void>((resolve, reject) => {

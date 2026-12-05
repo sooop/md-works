@@ -1,6 +1,6 @@
 import { describe, it, expect, vi } from 'vitest';
 import { applyBundleWith, buildBundleWith, previewBundleWith } from '../../src/lib/bundle/core';
-import { standaloneDevice, serverDevice, ver } from './helpers';
+import { standaloneDevice, ver } from './helpers';
 import { useWorksStore } from '../../src/lib/works/store';
 import { listSnippets, listTrashedSnippets, purgeSnippet, trashSnippet } from '../../src/lib/works/snippets';
 import { deleteThread, listThreads } from '../../src/lib/comments/threads';
@@ -243,26 +243,6 @@ describe('삭제 전파: 묘비로 되살아남 방지', () => {
 });
 
 describe('스탠드얼론 id ↔ 이름', () => {
-  it('없는 글의 이력·스레드·글감 연결은 글을 새로 만든 뒤 새 id 로 매핑된다', async () => {
-    const srv = await serverDevice();
-    await srv.putDoc('a/글.md', '본문', T);
-    await srv.store.put('versions', ver('v1', 'a/글.md', '이력', T), 'a/글.md');
-    await srv.store.put('threads', thread('t1', 'a/글.md'), 'a/글.md');
-    await srv.store.put('snippets', snip('s1', { attachedDocs: ['a/글.md', '없는글.md'], trashedFrom: ['a/글.md'] }));
-    // 사이드카만 있고 글이 없는 파티션
-    await srv.store.put('versions', ver('v9', '고아.md', '고아 이력', T), '고아.md');
-    const S = standaloneDevice();
-    await applyBundleWith(S.host, await build(srv, T + 1), {}, T + 2);
-    expect(await S.names()).toEqual(['a/글.md']); // 폴더는 그대로 유지되고, 글 없는 사이드카는 글을 만들지 않는다
-    const k = (await S.key('a/글.md'))!;
-    expect((await S.store.list('versions', k)).map((v) => v.id)).toEqual(['v1']);
-    expect((await S.store.list<Thread>('threads', k)).map((t) => t.docKey)).toEqual([k]);
-    const s1 = (await S.store.get<Snippet>('snippets', 's1'))!;
-    expect(s1.attachedDocs).toEqual([k]); // 이 보관소에 없는 글('없는글.md')의 연결은 뗀다
-    expect(s1.trashedFrom).toEqual([k]);
-    expect(await S.store.parts('versions')).toEqual([k]);
-  });
-
   it('대소문자만 다른 이름은 기존 글에 합쳐진다', async () => {
     const A = standaloneDevice();
     const B = standaloneDevice();

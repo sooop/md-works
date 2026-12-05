@@ -3,7 +3,7 @@ import { describe, it, expect } from 'vitest';
 import { zipSync, strToU8 } from 'fflate';
 import { applyBundleWith, buildBundleWith, previewBundleWith } from '../../src/lib/bundle/core';
 import { BundleError, parseBundle } from '../../src/lib/bundle/parse';
-import { standaloneDevice, serverDevice, ver } from './helpers';
+import { standaloneDevice, ver } from './helpers';
 import type { Thread } from '../../src/lib/works/types';
 
 const T = 1_700_000_000_000;
@@ -17,9 +17,9 @@ const thread = (id: string, docKey: string): Thread => ({
   resolved: false, createdAt: T, updatedAt: T,
 });
 
-describe('H3: 서버 호스트의 대소문자 무시 이름 맞춤', () => {
+describe('H3: 대소문자 무시 이름 맞춤', () => {
   it('로컬 note.md 와 번들 Note.md 는 같은 글로 보고, 진 쪽 내용을 이력에 남긴다', async () => {
-    const S = await serverDevice();
+    const S = standaloneDevice();
     await S.putDoc('note.md', '로컬 내용', T);
     const B = standaloneDevice();
     await B.putDoc('Note.md', '번들 내용', T + 1000);
@@ -30,15 +30,6 @@ describe('H3: 서버 호스트의 대소문자 무시 이름 맞춤', () => {
     expect(await S.names()).toEqual(['note.md']);
     expect(await S.doc('note.md')).toBe('번들 내용');
     expect((await S.versions('note.md')).some((v) => v.text === '로컬 내용')).toBe(true);
-  });
-
-  it('번들 안에 대소문자만 다른 두 글이 있으면 미리보기가 충돌로 알리고 적용은 쓰기 전에 오류로 멈춘다', async () => {
-    const S = await serverDevice();
-    const bytes = withManifest({ 'A.md': '대문자', 'a.md': '소문자' });
-    const pre = await previewBundleWith(S.host, bytes, T);
-    expect(pre.nameCollisions?.length).toBe(1);
-    await expect(applyBundleWith(S.host, bytes, {}, T)).rejects.toThrow(BundleError);
-    expect(await S.names()).toEqual([]);
   });
 });
 
@@ -74,30 +65,6 @@ describe('M2: 글 이름이 바뀐 뒤 옛 이름 번들을 가져와도 이력�
     await applyBundleWith(B.host, bytes, {}, T + 20);
     expect((await B.store.list('versions', kb)).map((v) => v.id)).toEqual(['v1']);
     expect((await B.store.list('threads', kb)).map((v) => v.id)).toEqual(['t1']);
-  });
-});
-
-describe('M3: 서버 가져오기 사전 검증', () => {
-  const expectRejected = async (bytes: Uint8Array) => {
-    const S = await serverDevice();
-    await expect(applyBundleWith(S.host, bytes, {}, T)).rejects.toThrow(BundleError);
-    expect(await S.names()).toEqual([]);
-  };
-  it('서버가 거부할 문자(*?"<>|)가 든 이름은 쓰기 전에 중단', async () => {
-    await expectRejected(withManifest({ 'a.md': '정상', 'b*c.md': '나쁨' }));
-    await expectRejected(withManifest({ '질문?.md': '나쁨' }));
-  });
-  it('파티션(글 경로)이 200자를 넘으면 쓰기 전에 중단', async () => {
-    await expectRejected(withManifest({ 'a.md': '정상', [`${'x'.repeat(198)}.md`]: '긴 이름' }));
-  });
-  it('글이 서버 JSON 상한(20MB)에 가까우면 쓰기 전에 중단', async () => {
-    await expectRejected(withManifest({ 'a.md': '정상', 'big.md': 'a'.repeat(20 * 1024 * 1024) }));
-  });
-  it('mtime 이 너무 커도 가져온다(상한으로 맞춘다)', async () => {
-    const S = await serverDevice();
-    const bytes = withManifest({ 'a.md': '내용', '.works/docs.json': docsJson({ 'a.md': 9e15 }) });
-    await applyBundleWith(S.host, bytes, {}, T);
-    expect(await S.doc('a.md')).toBe('내용');
   });
 });
 

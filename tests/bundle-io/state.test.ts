@@ -1,4 +1,4 @@
-// backupState: 모의 번들 API·모의 fetch 로 '키 없음 → 암호화·텔레그램 거부', 변경 감지 연결, 폴더 백업 요청을 확인한다.
+// backupState: 모의 번들 API·모의 fetch 로 '키 없음 → 암호화·텔레그램 거부', 변경 감지 연결을 확인한다.
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 vi.mock('../../src/lib/bundle/api', () => ({
@@ -8,8 +8,10 @@ vi.mock('../../src/lib/bundle/api', () => ({
   applyBundle: vi.fn(),
 }));
 
+vi.mock('../../src/lib/utils', async (orig) => ({ ...(await orig<typeof import('../../src/lib/utils')>()), downloadBlob: vi.fn() }));
+
 import { buildBundle, prepareBundle } from '../../src/lib/bundle/api';
-import { backup, markChanged, uploadToTelegram, exportToFile, backupToFolder, makeBundle, hasUnbacked, isStale, telegramStale, pathStatus, backupUi } from '../../src/lib/bundle/backupState.svelte';
+import { backup, markChanged, uploadToTelegram, exportToFile, makeBundle, hasUnbacked, isStale, telegramStale, pathStatus, backupUi } from '../../src/lib/bundle/backupState.svelte';
 import { useWorksStore, worksStore } from '../../src/lib/works/store';
 import type { WorksStore } from '../../src/lib/works/store';
 
@@ -39,20 +41,6 @@ describe('backupState (키 없는 빌드)', () => {
     expect(buildBundle).toHaveBeenCalled();
   });
 
-  it('폴더 백업: 번들을 POST /api/backup 으로 올리고 성공 시각을 기록한다', async () => {
-    const f = vi.fn(async () => new Response(JSON.stringify({ name: 'md-works-20260101-000000.zip' }), { status: 200 }));
-    vi.stubGlobal('fetch', f);
-    markChanged();
-    expect(hasUnbacked()).toBe(true);
-    const name = await backupToFolder();
-    expect(name).toBe('md-works-20260101-000000.zip');
-    const [url, init] = f.mock.calls[0] as unknown as [string, RequestInit];
-    expect(url).toBe('/api/backup');
-    expect(init.method).toBe('POST');
-    expect(backup.lastFolder).toBeGreaterThan(0);
-    expect(hasUnbacked()).toBe(false);
-  });
-
   it('worksStore 쓰기가 마지막 변경 시각을 갱신한다', async () => {
     const noop = async () => {};
     useWorksStore({ list: async () => [], get: async () => undefined, parts: async () => [], put: noop, putMany: noop, remove: noop, removePart: noop, movePart: noop } as unknown as WorksStore);
@@ -65,48 +53,43 @@ describe('backupState (키 없는 빌드)', () => {
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 describe('번들 생성 중 변경', () => {
-  const okFetch = () => vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ name: 'md-works-20260101-000000.zip' }), { status: 200 })));
-
   it('준비(열린 글 저장) 단계의 쓰기는 변경이 아니라서 방금 만든 백업이 최신으로 남는다', async () => {
-    okFetch();
     vi.mocked(prepareBundle).mockImplementationOnce(async () => { await wait(5); markChanged(); });
-    await backupToFolder();
+    await exportToFile(false);
     expect(backup.lastChange).toBe(0);
     expect(hasUnbacked()).toBe(false);
   });
 
   it('번들을 읽는 동안 생긴 변경은 다음 백업 대상으로 남는다', async () => {
-    okFetch();
     vi.mocked(buildBundle).mockImplementationOnce(async () => {
       await wait(5);
       markChanged(); // 사용자가 그 사이에 고쳤다
       return { bytes: new Uint8Array([0x50, 0x4b, 3, 4, 0, 0]), summary: { docs: 1, images: 0, versions: 0, snippets: 0, threads: 0, bytes: 6 } };
     });
-    await backupToFolder();
-    expect(backup.lastFolder).toBeGreaterThan(0);
-    expect(backup.lastChange).toBeGreaterThan(backup.lastFolder);
+    await exportToFile(false);
+    expect(backup.lastExport).toBeGreaterThan(0);
+    expect(backup.lastChange).toBeGreaterThan(backup.lastExport);
     expect(hasUnbacked()).toBe(true);
   });
 });
 
 describe('경로별 성공/실패 기록(상태)', () => {
-  it('폴더 백업 실패는 실패 시각·이유를 남기고 마지막 성공은 그대로, 다음 성공이 실패를 지운다', async () => {
-    backup.lastFolder = 1000;
-    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ error: '디스크가 가득 찼습니다' }), { status: 500 })));
-    await expect(backupToFolder()).rejects.toThrow(/디스크/);
-    expect(pathStatus('folder')).toMatchObject({ lastSuccess: 1000, failMsg: '디스크가 가득 찼습니다' });
-    expect(backup.failFolderAt).toBeGreaterThan(0);
-    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ name: 'md-works-20260101-000000.zip' }), { status: 200 })));
-    await backupToFolder();
-    expect(pathStatus('folder')).toMatchObject({ failAt: 0, failMsg: '' });
-    expect(pathStatus('folder').lastSuccess).toBeGreaterThan(1000);
+  it('내보내기 실패는 실패 시각·이유를 남기고 마지막 성공은 그대로, 다음 성공이 실패를 지운다', async () => {
+    backup.lastExport = 1000;
+    vi.mocked(buildBundle).mockRejectedValueOnce(new Error('디스크가 가득 찼습니다'));
+    await expect(exportToFile(false)).rejects.toThrow(/디스크/);
+    expect(pathStatus('export')).toMatchObject({ lastSuccess: 1000, failMsg: '디스크가 가득 찼습니다' });
+    expect(backup.failExportAt).toBeGreaterThan(0);
+    await exportToFile(false);
+    expect(pathStatus('export')).toMatchObject({ failAt: 0, failMsg: '' });
+    expect(pathStatus('export').lastSuccess).toBeGreaterThan(1000);
   });
 
-  it('텔레그램·폴더·내보내기 기록은 서로 영향을 주지 않는다', async () => {
-    vi.stubGlobal('fetch', vi.fn(async () => new Response('{}', { status: 500 })));
-    await expect(backupToFolder()).rejects.toThrow();
+  it('텔레그램·내보내기 기록은 서로 영향을 주지 않는다', async () => {
+    vi.mocked(buildBundle).mockRejectedValueOnce(new Error('실패'));
+    await expect(exportToFile(false)).rejects.toThrow();
     expect(pathStatus('telegram').failAt).toBe(0);
-    expect(pathStatus('export').failAt).toBe(0);
+    expect(pathStatus('export').failAt).toBeGreaterThan(0);
   });
 
   it('텔레그램 자동 올리기가 오래 성공하지 못하면 상단바 오래됨 판정에 반영된다', () => {

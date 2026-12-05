@@ -1,46 +1,37 @@
 # md-works
 
-Milkdown(Crepe) + Svelte 5 기반 **글쓰기용 Markdown 에디터**. [md-notes](../notes) 를 포크해 글감함·이력·코멘트 스레드·번들 백업 같은 집필 기능을 얹었다. 같은 소스에서 두 가지로 빌드한다.
+Milkdown(Crepe) + Svelte 5 기반 **글쓰기용 Markdown 에디터**. [md-notes](../notes) 를 포크해 글감함·이력·코멘트 스레드·번들 백업 같은 집필 기능을 얹었다. 서버 없이 브라우저만으로 동작하는 **정적 웹앱**이다.
 
-| | 서버 버전 | 스탠드얼론 단일 HTML |
-|---|---|---|
-| 빌드 | `npm run build` → `dist/` + `server.js` | `npm run build:html` → `dist-html/md-works.html` |
-| 글 | 루트 폴더의 `.md` 트리(열기·생성·이름변경·삭제·저장, 하위 폴더) | IndexedDB 에 여러 개 보관(폴더 없음). 열기·드롭·붙여넣기는 항상 새 글, `.md` 내보내기 |
-| 이미지 | 글 옆 `assets/<글 이름>/` 파일 또는 Base64(설정 + 글별 변환) | IndexedDB Blob(`idb:<id>` 참조), 내보낼 때 Base64 로 되돌림 |
-| 부가 데이터 | 노트 폴더의 `.works/`·`.comments/` 사이드카가 정본 | IndexedDB 가 정본 |
-| 저장 | Ctrl+S + 자동 저장 기본 ON(입력 0.7초 후, 최대 10초) | 항상 자동 저장(입력 400ms 후, 탭 숨김·닫힘 시 즉시) |
-
-`__MODE__`('server' | 'html') 빌드 상수로 셸(`ServerShell`/`StandaloneShell`)을 동적 import 해 쓰지 않는 모드의 코드는 번들에서 빠진다. `__PWA__`(boolean)는 `build:static` 에서만 true 이며, 서비스 워커 등록 코드(`src/lib/pwa/register.ts`)가 다른 빌드에서는 통째로 제거된다.
+- 글·이미지·이력·글감·스레드는 모두 브라우저의 IndexedDB 에 저장한다. 글은 폴더를 가질 수 있다(글의 `folder` 필드, 빈 폴더는 따로 보관).
+- 이미지는 IndexedDB Blob(`idb:<id>` 참조)이고, 내보낼 때 Base64 로 되돌린다.
+- 항상 자동 저장(입력 400ms 후, 탭 숨김·닫힘 시 즉시).
+- `__PWA__`(boolean)는 `npm run build` 에서만 true 이며, 서비스 워커 등록 코드(`src/lib/pwa/register.ts`)가 다른 빌드에서는 통째로 제거된다.
 
 ## 실행
 
 ```bash
 npm install
-npm run build
-node server.js [루트폴더] [--port 5273] [--templates 템플릿폴더]   # 또는 npm start
+npm run build        # 정적 웹앱 → dist/
+npm run build:html   # (선택) 단일 HTML → dist-html/md-works.html
+npm run dev          # 개발 서버 (포트 5273, 127.0.0.1)
 ```
 
-- 정적 웹앱은 `npm run build:static` 후 `dist-static/` 폴더를 정적 호스팅(GitHub Pages, nginx 등)에 올린다. 스탠드얼론 단일 HTML 과 같은 기능(IndexedDB 저장)이며 파일이 여러 개이고 상대 경로(`./`)라 하위 경로에도 올릴 수 있다. `file://` 더블클릭으로는 열리지 않으므로 HTTP(S)로 제공한다.
+- `npm run build` 후 `dist/` 폴더를 정적 호스팅(GitHub Pages, nginx 등)에 올린다. 파일이 여러 개이고 상대 경로(`./`)라 하위 경로에도 올릴 수 있다. `file://` 더블클릭으로는 열리지 않으므로 HTTP(S)로 제공한다. 로컬 확인은 `npx vite preview`.
 - 정적 웹앱은 오프라인 설치(PWA)를 지원한다(`src/lib/pwa/`). HTTPS(또는 localhost)로 제공하면 브라우저가 설치를 제안하고, 첫 방문 후에는 네트워크 없이도 열린다.
-  - `manifest.webmanifest` 와 `sw.js` 는 `npm run build:static` 이 빌드 때 생성하며 서버 빌드와 단일 HTML 에는 들어가지 않는다.
+  - `manifest.webmanifest` 와 `sw.js` 는 `npm run build` 가 빌드 때 생성하며 단일 HTML 에는 들어가지 않는다.
   - 새 버전은 자동으로 바꾸지 않고 "새 버전이 있습니다 — 새로 고침" 토스트를 눌렀을 때만 적용한다.
   - 다른 출처(pandoc 엔진, 텔레그램)는 서비스 워커가 가로채지 않으므로 docx·HTML·EPUB 내보내기의 엔진 내려받기는 첫 1회 온라인이 필요하다.
   - 아이콘은 SVG 뿐이라 iOS 홈 화면 등 일부 환경에서는 기본 아이콘으로 보일 수 있다.
-- 단일 HTML 은 `npm run build:html` 후 `dist-html/md-works.html` 을 더블클릭으로 연다(서버 불필요). 저장소 루트의 `index.html` 은 개발 서버용 진입점이다.
-- 개발: `NOTES_ROOT=<폴더> npm run dev`(Vite 개발 서버에 같은 API 가 붙는다, 포트 5273, `127.0.0.1`).
-- docx 변환용 pandoc 엔진은 서버가 `node_modules/pandoc-wasm` 의 wasm 을 직접 제공한다(`GET /api/pandoc.wasm`). 실행 환경에도 `node_modules` 가 필요하다.
+- 단일 HTML 은 `npm run build:html` 후 `dist-html/md-works.html` 을 더블클릭으로 연다. 저장소 루트의 `index.html` 은 개발 서버용 진입점이다.
 
 ### 환경변수 (`.env.example` 참고)
 
-우선순위: CLI 인자 > 실제 환경변수 > 앱 폴더의 `.env.production` > `.env`(`npm run dev` 는 Vite 규칙에 따라 `.env`·`.env.development`). 상대 경로는 서버를 실행한 폴더 기준.
+빌드 때 Vite 규칙으로 `.env`·`.env.production` 등에서 읽는다.
 
 | 변수 | 읽는 곳 | 의미 | 기본 |
 |---|---|---|---|
-| `NOTES_ROOT` | `server.js`, `vite.config.ts` | 노트 루트 폴더(CLI 첫 위치 인자가 우선) | 현재 폴더 |
-| `NOTES_TEMPLATES` | 같음 | docx 템플릿 폴더(`--templates` 우선) | 앱 폴더의 `templates/` |
-| `PORT` | `server.js` | 포트(`--port` 우선) | 5273 |
 | `VITE_BUNDLE_KEY` | `src/lib/bundle/crypto.ts` (빌드 시 주입) | 번들 암호화 키. **빌드 때 코드에 박힌다** | 없음 |
-| `WORKS_ALLOWED_HOSTS` | `server/api.js` | 기본(`127.0.0.1`·`localhost`·`[::1]`) 외에 허용할 Host 이름, 쉼표 구분(포트 제외). 역프록시용 | 없음 |
+| `ANIMATIONS` | `vite.config.ts` | `build:html` 에서 `off` 면 애니메이션 없이 빌드 | on |
 
 `VITE_BUNDLE_KEY` 가 비면 빌드 키 암호화(`MWB1`)·자동 백업의 암호화·텔레그램 올리기를 쓸 수 없고, 내보내기는 평문 zip 이나 비밀번호 암호화(`MWB2`)만 된다. 키를 바꾸면 이전 키로 만든 `MWB1` 파일은 새 빌드에서 열 수 없다(`MWB2` 는 키와 무관).
 
@@ -79,7 +70,7 @@ node server.js [루트폴더] [--port 5273] [--templates 템플릿폴더]   # �
   - **EPUB**: 제목은 글 이름, 언어는 `ko`, 표지·목차는 pandoc 기본이다. 이미지는 파일 안에 포함되고, 디자인 설정 중 줄간격·문단 간격·들여쓰기·제목 배율만 담는다. 글 속 raw HTML 은 제외한다.
 - **번들 백업·동기화**: 상단바 '백업'. 아래 참조.
 
-### 번들 백업·동기화·텔레그램·서버 폴더 백업
+### 번들 백업·동기화·텔레그램
 
 - **번들** = 글·이미지·이력·글감·스레드·디자인을 담은 zip. 가져오기는 미리보기(추가/갱신/충돌 건수) 후 '병합 적용'. 같은 id 는 `updatedAt` 최신 우선, 이력·휴지통은 합집합, 글 본문이 양쪽에서 달라졌으면 진 쪽을 '병합 전' 이름의 버전으로 이력에 남긴다. 가져올 때 `now + 1일` 을 넘는 수정·삭제 시각은 현재 시각으로 자른다(시계가 앞선 기기의 번들이 이후 병합을 계속 이기지 않도록, `records.ts`). 평문 zip 은 CRC32 를 대조해 손상된 항목이 있으면 거부한다(`parse.ts`).
 - **창 구성**: 상단바 백업 창은 탭 둘 — "내보내기·가져오기"(내려받기, 가져오기 미리보기·병합)와 "자동 백업"(서버 모드의 노트 폴더 백업·복원, 텔레그램, 알림 기준). 마지막 탭은 세션 동안 기억하고, 앱 창에 번들을 끌어다 놓으면 가져오기 탭이 열린다. 진행·성공·오류는 탭 아래 고정 영역에 보이고(`role=status`/`alert`), 창 밖에서 일어난 자동 백업의 실패만 토스트로 알린다. 병합 뒤 글·목록·열린 편집기·글감 패널은 자동으로 다시 읽고, 코멘트가 바뀐 경우에만 새로 고침을 안내한다.
@@ -90,10 +81,7 @@ node server.js [루트폴더] [--port 5273] [--templates 템플릿폴더]   # �
   - 가져오기는 어느 경로든 매직으로 판별하고, `MWB2` 면 백업 창 안에서 비밀번호를 묻는다.
 - **알림**: 마지막 백업이 N일(기본 7, 3/7/14/끔) 넘었고 이후 변경이 있으면 버튼 점 배지 + 시작 시 토스트. 텔레그램 자동 올리기를 켜 둔 채 마지막 성공이 설정 간격의 3배(또는 24시간 중 큰 값)를 넘고 올릴 변경이 있으면 마찬가지로 점 배지를 띄운다(다른 경로의 백업이 성공해도 가려지지 않는다). 경로별(내보내기·텔레그램·폴더) 마지막 성공 시각과 마지막 실패(시각·이유)를 따로 기록해 창에 상시 표시한다. 번들을 만들기 전 준비(열린 글 저장) 중의 쓰기는 변경으로 치지 않지만, 번들을 읽는 동안 생긴 변경은 다음 백업 대상으로 남는다.
 - **텔레그램**: Bot API `getMe`/`sendMessage`/`sendDocument` 로 **올리기만** 자동(기본 30분, 최소 5분, 변경이 있을 때만). 파일명 `md-works-YYYYMMDD-HHmm.mwb`. **큰 번들 분할**: 암호화 번들이 45MB 를 넘으면 `….mwb.001`, `.002` … 조각(최대 20개)으로 순서대로 올리고 caption 에 `i/n`·전체 크기·SHA-256 앞 12자를 적는다(헤더 없이 원본 바이트를 자른 것이라 `cat` 으로도 합쳐진다). 재시도는 429(`retry_after` 만큼, 최대 60초)·5xx·네트워크 오류만 1회(401·403·413 등은 즉시 실패)이고 단일 파일도 같다. 중간 조각이 실패하면 중단하고 어디까지 올라갔는지 알리며, 그 암호화 번들 바이트를 **메모리에** 보관해 백업 창의 **이어 올리기**로 남은 조각만 올린다(전체 SHA-256 대조, caption 형식 동일). IV 가 매번 달라 다시 만들면 조각이 달라지므로 같은 바이트를 보관 중일 때만 가능하고, 탭을 닫거나 새로 올리기를 시작하면 사라진다(IndexedDB 에는 저장하지 않음). 실패 뒤 바뀐 글은 이어 올린 번들에 들어 있지 않다. 자동 올리기는 연속 실패 시 다음 시도 간격을 2·4·8배(최대 6시간)로 늘리고 성공하면 되돌린다. 가져오기는 받은 파일을 앱에 끌어다 놓는 수동 방식이며 조각은 모두 한꺼번에 놓으면 번호순으로 이어 붙인 뒤 복호화한다(빠진 번호·중복·다른 백업의 조각은 오류로 안내). 토큰·chat_id 는 localStorage `works.telegram` 에만 있고 번들에 들어가지 않는다. **브라우저에서 api.telegram.org 직접 호출(CORS)은 실서버로 미검증**(코드는 fetch 를 주입한 모의 테스트만).
-- **문서 휴지통(서버)**: `DELETE /api/file` 은 영구 삭제 대신 `<루트>/.works-trash/<id>/` 로 옮긴다(폴더는 비 .md 파일·.git 까지 통째로, 글은 assets/<글 이름>·코멘트·이력·스레드 함께). 응답 `{ok, trashId}`. `GET /api/trash`(`{items:[{id,path,name,type,deletedAt,docs}]}` 최근순), `POST /api/trash/restore {id}`(같은 이름이 있으면 `이름 (2).md`/`폴더 (2)` 로 비켜 복구하고 assets·링크·사이드카 키를 새 이름에 맞춤, 없는 상위 폴더는 재생성 → `{ok,path,type}`. 이력·스레드 이식이 실패하면 응답에 `warnings` 가 붙고 그때는 휴지통 항목을 남긴다), `DELETE /api/trash?id=`(개별) / `DELETE /api/trash`(비우기) → `{ok,removed}`. 30일이 지난 항목은 서버 시작·목록 조회 때 지운다. 휴지통 폴더는 다른 API 로 접근할 수 없다(403).
 - **문서 휴지통(화면·스탠드얼론)**: 글·폴더를 지우면(트리·우클릭·선택 일괄·상단 메뉴) 확인 없이 휴지통으로 가고 토스트 "'이름' 을 휴지통으로 옮겼습니다 + 되돌리기"(8초)가 뜬다. 왼쪽 사이드바 파일 탭 맨 아래 '휴지통 (N)' 단추를 누르면 파일 탭 자리에 휴지통 보기(`TrashPanel`, 서버·스탠드얼론 공용, 모드별 구현은 `TrashCtl`)가 열리고 '← 파일 목록' 으로 돌아온다. 항목 복구·완전 삭제(확인창)·여러 개 선택·비우기(확인창), 30일 뒤 자동 삭제. 복구 때 같은 이름이 있으면 `이름 (2)`. **스탠드얼론 구현**: 글 레코드에 `deletedAt`(+폴더를 지울 때 묶음 id `trashId`)만 표시하는 소프트 삭제이고 폴더(빈 폴더 포함)는 kv `trashDirs` 에 기억해 복구하면 구조째 돌아온다. 휴지통 글은 목록·검색·명령 팔레트·번들 내보내기·이름 계산·저장 경로에서 없는 글이고, 이력·코멘트 스레드·이미지(이미지 정리 참조 포함)·글감 핀은 그대로 둔다. 핀·스레드·이력의 정리는 완전 삭제(또는 30일 경과, 앱 시작·휴지통 열 때 확인) 때에만 한다. 삭제 묘비는 휴지통으로 보낼 때 남기고 복구하면 걷는다 — 번들 가져오기에서 같은 이름의 글이 이 기기의 휴지통에 있으면 번들 쪽 수정 시각이 삭제 시각보다 나중일 때만 같은 id 로 되살려 덮고(이력·핀 유지), 아니면 휴지통에 둔다. 번들 내보내기에는 휴지통 내용을 싣지 않는다. 서버 모드는 위 API 를 쓰고, 핀(경로 키)은 복구 때 이름이 바뀌었으면 새 경로로 옮기고 완전 삭제 때 뗀다(그 경로에 다른 글이 있으면 건드리지 않는다).
-- **서버 폴더 백업**: `POST /api/backup`(200MB 상한)이 `<루트>/.works-backup/md-works-YYYYMMDD-HHmmss[-n].<mwb|zip>` 로 저장. 보존 규칙: 최근 10개는 전부, 그 밖에는 최근 48시간은 시간당 최신 1개·최근 30일은 하루당 최신 1개(나머지 삭제). `GET /api/backups`(목록), `GET /api/backup/file?name=`. 자동 백업 기본 켬·15분, 변경이 있을 때만. 번들이 200MB(`FOLDER_BACKUP_LIMIT`)를 넘으면 올리지 않고 실패로 알린다.
-- **서버 파일 API**: `POST /api/create` 는 이미 있으면 409. `POST /api/rename` 은 대상이 이미 있거나 `assets/<새 이름>` 이 이미 있으면 409 이고, 숨김(`.` 으로 시작) 경로는 400.
 
 ## 저장 구조
 
@@ -104,20 +92,6 @@ node server.js [루트폴더] [--port 5273] [--templates 템플릿폴더]   # �
 | `works-standalone` (v3) | `kv`, `docs`, `images`, `comments` | 글, 이미지 Blob, 설정. `comments` 는 이전 방식 코멘트(글을 열 때 스레드로 이관) |
 | `works-data` (v1) | `versions`, `snippets`, `threads` (keyPath `id`, 인덱스 `part`) | 이력·글감·스레드. 파티션 = 글 id(글감은 `_`) |
 | `works-pandoc` (v1) | wasm 캐시 | docx 내보내기용 pandoc 엔진 |
-
-### 서버 (노트 루트 아래, 모두 숨김 폴더라 트리·검색에서 제외)
-
-```
-.works/versions/<글 경로(%XX 이스케이프)>/<id>.json   이력
-.works/snippets/_/<id>.json                          글감(휴지통 포함)
-.works/threads/<글 경로>/<id>.json                    코멘트 스레드
-.works-backup/md-works-YYYYMMDD-HHmmss.<mwb|zip>     폴더 백업(최근 10개 + 시간당·하루당 1개)
-.works-trash/<YYYYMMDD-HHmmss-난수>/                    휴지통: meta.json + item/(삭제한 글·폴더) + assets/ comments* works/(이력·스레드). 30일 뒤 자동 삭제
-.comments/<글 경로>.json                              이전 방식 코멘트(읽어서 스레드로 이관)
-assets/<글 이름>/                                      글 옆 이미지
-```
-
-레코드는 한 건당 JSON 파일 하나, 공통 머리 `id`·`updatedAt`·`deletedAt?`. 쓸 때는 임시 파일 후 rename.
 
 ### localStorage 키
 
@@ -184,29 +158,23 @@ manifest.json                       {schema:'md-works-bundle', version:1, create
 
 ## 보안 메모
 
-- 서버는 `127.0.0.1` 에만 바인딩한다.
-- `/api/*` 는 Host 헤더가 허용 목록(로컬 3종 + `WORKS_ALLOWED_HOSTS`)에 없으면 403(DNS rebinding 방어). Origin 이 있으면 Host 와 같아야 한다.
-- 루트 밖 경로는 symlink 해석까지 거부, 글은 `.md`·이미지 확장자만. 사이드카 파티션은 이스케이프 + 컬렉션 폴더 바로 아래 한 단계 검사. 깨진 퍼센트 인코딩 URL 은 400/500 으로 끝내고 서버는 죽지 않는다.
 - 번들 암호화 키는 단일 HTML·번들 JS 에 포함되므로 **보안이 아니라 난독화 수준**이다. `.env` 는 gitignore 대상이다.
 - 텔레그램 토큰은 localStorage 평문 저장이다. 외부 CDN·폰트 요청은 없다(pandoc 엔진 내려받기 예외).
-- 서버 버전을 역프록시로 노출하는 구성의 안전성은 미검증이다(인증이 없다).
 
 ## 개발·테스트
 
 ```bash
-npm test          # vitest run (tests/**/*.test.ts: 번들·이력·글감·스레드·디자인·집필·서버 보안)
+npm test          # vitest run (tests/**/*.test.ts: 번들·이력·글감·스레드·디자인·집필)
 npm run check     # svelte-check
 ```
 
-IndexedDB 구현은 `fake-indexeddb` 로, 사이드카 구현은 같은 계약 테스트(`tests/works/contract.ts`)로 검증한다.
+IndexedDB 구현은 `fake-indexeddb` 와 계약 테스트(`tests/works/contract.ts`)로 검증한다.
 
 ## 알려진 한계
 
 - 글 삭제는 번들로 전파되지 않는다(`tombstones.json` 은 항상 비어 있다). 한쪽에서 지운 글은 동기화하면 되살아날 수 있다.
 - 텔레그램: 암호화 번들이 45MB 를 넘으면 조각(최대 20개, 약 900MB)으로 올리며 그보다 크면 올릴 수 없다. 봇 다운로드 한도(20MB) 때문에 가져오기는 수동. CORS 동작 미검증.
 - 비어 있는 새 origin 에서의 복원 제안은 코드에서 확인하지 못했다(미검증).
-- 이력은 서버 모드에서 앱 밖에서 바꾼 파일 이름을 따라가지 못한다.
-- 서버 버전은 외부 수정 충돌(mtime)을 검사하지 않는다.
 - AI 연관 검색·claude-ex 동기화는 범위 밖이다(`SuggestProvider` 인터페이스만 둠).
 - 검색 이동 위치는 마크다운 문법(링크 주소 등)만 일치한 항목이 있으면 한두 칸 어긋날 수 있다.
 - 폰트는 시스템에 설치된 것만 쓴다(번들·호스팅 없음). 기본 `Pretendard Variable`, 없으면 시스템 폰트.

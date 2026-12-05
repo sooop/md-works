@@ -1,5 +1,5 @@
 // 전체 바꾸기: 모드(서버·스탠드얼론)마다 다른 부분은 ReplaceHost 로 분리하고, 순서와 오류 처리는 여기서 한 번만 정한다.
-import type { SearchOpts } from '../../../server/searchCore.js';
+import type { SearchOpts } from './searchCore.js';
 import { replaceInMarkdown } from './replaceText';
 
 export interface DocRef { id: string; label: string }

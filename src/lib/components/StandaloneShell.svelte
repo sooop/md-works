@@ -100,7 +100,6 @@
   const metaOf = (id: string) => lib.docs.find((d) => d.id === id);
   // 명령 팔레트(Ctrl+K): 이 모드의 동작을 명령으로 잇는다
   const paletteCtx: AppCommandCtx = {
-    server: false,
     docs: () => lib.docs.map((d) => ({ id: d.id, label: stripExt(docFullPath(d.id) || d.name) })),
     openDoc: (id) => void openDoc(id),
     createDoc: () => void createDoc(lib.dir),

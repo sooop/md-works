@@ -38,10 +38,8 @@ Milkdown(Crepe) + Svelte 5 로 만든 **글쓰기용 Markdown 에디터**. md-no
 
 ## 갖춰야 할 것 (Must)
 
-### 빌드·서버
-- `npm run build`(`dist/` + `server.js`), `npm run build:html`(`dist-html/md-works.html`). 스탠드얼론 번들에 서버 코드가 섞이지 않는다.
-- `node server.js [루트] --port N`, `NOTES_ROOT`/`NOTES_TEMPLATES`/`PORT`/`WORKS_ALLOWED_HOSTS` 환경변수.
-- `127.0.0.1` 에만 바인딩. 루트 밖 경로·symlink 탈출 거부. Host 허용 목록(DNS rebinding 방어)과 Origin 검사. 사이드카 파티션 경로 탈출 방어.
+### 빌드
+- `npm run build`(정적 웹앱 `dist/`, PWA 포함), `npm run build:html`(`dist-html/md-works.html`). 서버 버전은 없다(제거됨).
 
 ### 글·이미지 (md-notes 에서 유지)
 - 글 목록: 서버·단일 공통 트리(단일도 폴더), 끌어서 폴더 이동, 정렬(이름·수정일·직접, 직접 순서는 이 기기에만), 파일명 하이라이트, 전체 검색에 코멘트 포함. 번들의 글 이름은 경로.

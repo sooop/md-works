@@ -6,7 +6,7 @@ import { applyBundleWith, buildBundleWith } from '../../src/lib/bundle/core';
 import { MAX_FUTURE_MS, clampTime, cleanSnippet, cleanThread, cleanVersion } from '../../src/lib/bundle/records';
 import { relinkImages, type ImageCache } from '../../src/lib/archive';
 import type { BundleHost } from '../../src/lib/bundle/host';
-import { standaloneDevice, serverDevice } from './helpers';
+import { standaloneDevice } from './helpers';
 
 const NOW = 1_700_000_000_000;
 const DAY = 86_400_000;
@@ -53,10 +53,10 @@ describe('시각 상한 (미래 시각은 now 로 자른다)', () => {
     expect(parseBundle(bytes, { now: far }).docs.get('a.md')!.updatedAt).toBe(far);
   });
 
-  it('스탠드얼론·서버 호스트 모두 미래 updatedAt 을 저장하지 않는다', async () => {
+  it('스탠드얼론 호스트는 미래 updatedAt 을 저장하지 않는다', async () => {
     const far = NOW + 100 * DAY;
     const bytes = zip({ 'manifest.json': manifest, 'a.md': '내용', '.works/docs.json': JSON.stringify({ 'a.md': { updatedAt: far } }) });
-    for (const mk of [standaloneDevice, serverDevice] as const) {
+    for (const mk of [standaloneDevice] as const) {
       const d = await mk();
       await applyBundleWith(d.host, bytes, {}, NOW);
       const info = (await d.host.listDocs()).find((x) => x.name === 'a.md')!;

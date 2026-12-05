@@ -1,9 +1,7 @@
 import { describe, it, expect } from 'vitest';
-import fs from 'node:fs/promises';
-import path from 'node:path';
 import { unzipSync, strFromU8 } from 'fflate';
 import { applyBundleWith, buildBundleWith, previewBundleWith } from '../../src/lib/bundle/core';
-import { standaloneDevice, serverDevice, ver, PNG, type Device } from './helpers';
+import { standaloneDevice, ver, PNG, type Device } from './helpers';
 import type { Snippet, Thread } from '../../src/lib/works/types';
 
 const T = 1_700_000_000_000;
@@ -66,23 +64,6 @@ describe('번들 만들기', () => {
     expect(summary).toMatchObject({ docs: 2, images: 2, versions: 2, snippets: 2, threads: 1 });
     expect(summary.bytes).toBe(bytes.length);
   });
-
-  it('서버 노트 폴더의 상위 집합: 풀면 그대로 노트 폴더이고 사이드카는 서버 배치와 같다', async () => {
-    const a = standaloneDevice();
-    await seed(a);
-    const f = files((await bytesOf(a)).bytes);
-    const srv = await serverDevice();
-    for (const [p, data] of Object.entries(f)) {
-      const abs = path.join(srv.root, ...p.split('/'));
-      await fs.mkdir(path.dirname(abs), { recursive: true });
-      await fs.writeFile(abs, data);
-    }
-    // 서버 API 가 같은 사이드카를 그대로 읽는다 (이력은 글당 묶음 파일이라 서버 폴더 배치와 다르다 — 가져오기로 합쳐야 한다)
-    expect((await srv.store.list('versions', '첫 글.md')).map((v) => v.id).sort()).toEqual([]);
-    expect((await srv.store.list('threads', '첫 글.md')).length).toBe(1);
-    expect((await srv.store.list('snippets')).length).toBe(2);
-    expect(await srv.names()).toEqual(['둘째.md', '첫 글.md']);
-  });
 });
 
 describe('왕복(내보내기 → 가져오기 후 동일)', () => {
@@ -139,55 +120,5 @@ describe('왕복(내보내기 → 가져오기 후 동일)', () => {
     // 같은 번들을 다시 가져와도 바뀌는 것이 없다
     const second = await applyBundleWith(b.host, bytes, {}, T + 3);
     expect(second).toMatchObject({ docsAdded: 0, docsUpdated: 0, conflicts: [], snippets: 0, threads: 0, versions: 0 });
-  });
-
-  it('서버 → 빈 서버: 글·에셋·사이드카·수정 시각이 같다', async () => {
-    const a = await serverDevice();
-    await a.putDoc('폴더/글.md', '# 글\n![x](assets/글/pic.png)', T + 100);
-    await fs.mkdir(path.join(a.root, '폴더', 'assets', '글'), { recursive: true });
-    await fs.writeFile(path.join(a.root, '폴더', 'assets', '글', 'pic.png'), PNG);
-    await a.putDoc('루트.md', '루트 글', T + 50);
-    await a.store.put('versions', ver('v1', '폴더/글.md', '옛 글', T + 90), '폴더/글.md');
-    await a.store.put('threads', thread('t1', '폴더/글.md'), '폴더/글.md');
-    await a.store.put('snippets', snip('s1', { attachedDocs: ['폴더/글.md'] }));
-    const { bytes, summary } = await bytesOf(a);
-    expect(summary).toMatchObject({ docs: 2, images: 1, versions: 1, snippets: 1, threads: 1 });
-    expect(Object.keys(files(bytes))).toContain('폴더/assets/글/pic.png');
-    expect(JSON.parse(strFromU8(files(bytes)['manifest.json'])).mode).toBe('server');
-
-    const b = await serverDevice();
-    const res = await applyBundleWith(b.host, bytes, {}, T + 200);
-    expect(res).toMatchObject({ docsAdded: 2, snippets: 1, threads: 1, versions: 1 });
-    expect(await b.names()).toEqual(['루트.md', '폴더/글.md']);
-    expect(await b.doc('폴더/글.md')).toBe('# 글\n![x](assets/글/pic.png)');
-    expect(new Uint8Array(await fs.readFile(path.join(b.root, '폴더', 'assets', '글', 'pic.png')))).toEqual(PNG);
-    // 수정 시각이 번들의 updatedAt 으로 보존된다(가져온 시각으로 바뀌면 다음 병합에서 최신으로 오인한다)
-    expect(Math.round((await fs.stat(path.join(b.root, '루트.md'))).mtimeMs)).toBe(T + 50);
-    expect((await b.store.get<Snippet>('snippets', 's1'))!.attachedDocs).toEqual(['폴더/글.md']);
-    expect((await b.store.list('threads', '폴더/글.md')).length).toBe(1);
-    const again = await previewBundleWith(b.host, bytes, T + 300);
-    expect(again.docs.every((d) => d.action === 'same')).toBe(true);
-  });
-
-  it('서버 → 스탠드얼론 → 서버: 폴더는 유지되고 이미지는 보존된다', async () => {
-    const a = await serverDevice();
-    await a.putDoc('폴더/글.md', '# 글\n![x](assets/글/pic.png)', T + 100);
-    await fs.mkdir(path.join(a.root, '폴더', 'assets', '글'), { recursive: true });
-    await fs.writeFile(path.join(a.root, '폴더', 'assets', '글', 'pic.png'), PNG);
-    await a.store.put('versions', ver('v1', '폴더/글.md', '옛 글', T + 90), '폴더/글.md');
-    await a.store.put('snippets', snip('s1', { attachedDocs: ['폴더/글.md'] }));
-    const s = standaloneDevice();
-    await applyBundleWith(s.host, (await bytesOf(a)).bytes, {}, T + 200);
-    expect(await s.names()).toEqual(['폴더/글.md']);
-    expect(await s.doc('폴더/글.md')).toMatch(/!\[x\]\(idb:/);
-    expect((await s.versions('폴더/글.md')).map((v) => v.id)).toEqual(['v1']);
-    const k = (await s.key('폴더/글.md'))!;
-    expect((await s.store.get<Snippet>('snippets', 's1'))!.attachedDocs).toEqual([k]);
-    const back = await serverDevice();
-    await applyBundleWith(back.host, (await bytesOf(s)).bytes, {}, T + 300);
-    expect(await back.names()).toEqual(['폴더/글.md']);
-    // 이미지는 글이 있는 폴더 안의 assets/<글 이름>/ 에 놓이고 링크는 글 기준 상대 경로다
-    expect(new Uint8Array(await fs.readFile(path.join(back.root, '폴더', 'assets', '글', '1.png')))).toEqual(PNG);
-    expect(await back.doc('폴더/글.md')).toBe('# 글\n![x](assets/글/1.png)');
   });
 });

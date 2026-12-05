@@ -1,5 +1,5 @@
 // 바꾸기의 순수 로직: 바꿀 말의 캡처 참조 풀이(문서 안 바꾸기가 쓴다)와 마크다운 원문 치환(전체 바꾸기가 쓴다).
-import { buildMatcher, type SearchOpts } from '../../../server/searchCore.js';
+import { buildMatcher, type SearchOpts } from './searchCore.js';
 
 type MatchLike = RegExpMatchArray;
 

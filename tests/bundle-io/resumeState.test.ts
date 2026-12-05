@@ -11,9 +11,8 @@ vi.mock('../../src/lib/bundle/api', () => ({
 }));
 
 import { buildBundle } from '../../src/lib/bundle/api';
-import { FOLDER_BACKUP_LIMIT } from '../../src/lib/bundle/backupLogic';
 import {
-  backup, backupUi, backupToFolder, canResumeTelegram, markChanged, resumeMissesChange, resumeTelegramUpload, uploadToTelegram,
+  backup, backupUi, canResumeTelegram, markChanged, resumeMissesChange, resumeTelegramUpload, uploadToTelegram,
 } from '../../src/lib/bundle/backupState.svelte';
 
 const ok = () => new Response(JSON.stringify({ ok: true, result: {} }), { status: 200 });
@@ -113,32 +112,3 @@ describe('텔레그램 이어 올리기 (상태)', () => {
   });
 });
 
-describe('서버 폴더 백업 크기 상한', () => {
-  it('상한(200MB)을 넘으면 올리지 않고 실패로 기록한다', async () => {
-    vi.stubEnv('VITE_BUNDLE_KEY', '');
-    const f = vi.fn();
-    vi.stubGlobal('fetch', f);
-    vi.mocked(buildBundle).mockImplementationOnce(async () => ({
-      bytes: new Uint8Array(FOLDER_BACKUP_LIMIT + 1),
-      summary: { docs: 1, images: 0, versions: 0, snippets: 0, threads: 0, bytes: FOLDER_BACKUP_LIMIT + 1 },
-    }));
-    await expect(backupToFolder()).rejects.toThrow(/200MB 를 넘어 폴더 백업을 할 수 없습니다/);
-    expect(f).not.toHaveBeenCalled();
-    expect(backup.failFolderMsg).toMatch(/200MB/);
-    expect(backup.lastFolder).toBe(0);
-  });
-
-  it('상한 이하는 그대로 올린다', async () => {
-    vi.stubEnv('VITE_BUNDLE_KEY', '');
-    const f = vi.fn(async () => new Response(JSON.stringify({ name: 'md-works-20260101-000000.zip' }), { status: 200 }));
-    vi.stubGlobal('fetch', f);
-    await backupToFolder();
-    expect(f).toHaveBeenCalledTimes(1);
-  });
-
-  it('상수는 서버(server/api.js MAX_BACKUP)와 같다', async () => {
-    const { readFileSync } = await import('node:fs');
-    const src = readFileSync('server/api.js', 'utf8');
-    expect(/const MAX_BACKUP = (\d+) \* 1024 \* 1024;/.exec(src)?.[1]).toBe(String(FOLDER_BACKUP_LIMIT / 1024 / 1024));
-  });
-});

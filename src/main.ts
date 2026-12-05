@@ -10,12 +10,7 @@ applyTheme();
 document.documentElement.dataset.anim = __ANIM__ && settings.animations ? 'on' : 'off';
 applyStoredDesign();
 
-// __MODE__ 는 빌드 시 상수로 치환되어, 사용하지 않는 모드의 셸은 번들에서 제거된다.
-const Shell = (
-  __MODE__ === 'server'
-    ? await import('./lib/components/ServerShell.svelte')
-    : await import('./lib/components/StandaloneShell.svelte')
-).default;
+const Shell = (await import('./lib/components/StandaloneShell.svelte')).default;
 
 mount(App, { target: document.getElementById('app')!, props: { Shell } });
 registerPwa(); // 정적 빌드에서만 동작(__PWA__)

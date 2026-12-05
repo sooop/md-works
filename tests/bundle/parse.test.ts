@@ -3,8 +3,7 @@ import { zipSync, strToU8 } from 'fflate';
 import { BundleError, MAX_ENTRIES, parseBundle, safeEntryPath, isDocName } from '../../src/lib/bundle/parse';
 import { applyBundleWith, previewBundleWith } from '../../src/lib/bundle/core';
 import { encPart, decPart } from '../../src/lib/bundle/partName';
-import { encPart as serverEnc, decPart as serverDec } from '../../server/worksStore.js';
-import { standaloneDevice, serverDevice, PNG } from './helpers';
+import { standaloneDevice, PNG } from './helpers';
 
 const manifest = JSON.stringify({ schema: 'md-works-bundle', version: 1, createdAt: 1, mode: 'html', app: 'md-works' });
 const zip = (files: Record<string, string | Uint8Array>) =>
@@ -149,14 +148,7 @@ describe('가져오기는 검증 전에 아무것도 쓰지 않는다', () => {
     expect(await dev.doc('기존.md')).toBe('원본');
     expect(await dev.names()).toEqual(['기존.md']);
     expect(dev.applied).toBe(0);
-  });
-  it('악성 번들 → 서버: 오류, 루트 밖·안 모두 쓰지 않는다', async () => {
-    const dev = await serverDevice();
-    const evil = withManifest({ 'ok.md': 'x', '../evil.md': 'x', '.works/versions/../../evil/a.json': '{}' });
-    await expect(applyBundleWith(dev.host, evil)).rejects.toBeInstanceOf(BundleError);
-    expect(await dev.names()).toEqual([]);
-  });
-  it('이 보관소에서 같은 이름이 되는 두 글은 오류(스탠드얼론: 이름 다듬기 충돌)', async () => {
+  });  it('이 보관소에서 같은 이름이 되는 두 글은 오류(스탠드얼론: 이름 다듬기 충돌)', async () => {
     const dev = standaloneDevice();
     const b = withManifest({ 'a/b.md': '1', 'a/ b.md': '2' });
     await expect(applyBundleWith(dev.host, b)).rejects.toThrow(/같은 이름/);
@@ -172,12 +164,3 @@ describe('가져오기는 검증 전에 아무것도 쓰지 않는다', () => {
   });
 });
 
-describe('파티션 이름 인코딩', () => {
-  it('서버 사이드카(server/worksStore.js)와 같은 규칙이다', () => {
-    for (const s of ['a.md', '폴더/글.md', '.hidden.md', 'x: y?.md', '100%/a.md', 'end .md', 'a|b<c>.md']) {
-      expect(encPart(s)).toBe(serverEnc(s));
-      expect(decPart(encPart(s))).toBe(s);
-      expect(serverDec(encPart(s))).toBe(s);
-    }
-  });
-});
