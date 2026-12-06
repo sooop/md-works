@@ -57,10 +57,10 @@
     intoLi?.classList.remove('drop-target');
     intoLi = null;
   }
-  function showGap(row: HTMLElement | null, pos: DropPos, into: HTMLElement | null = null) {
+  function showGap(row: HTMLElement | null, pos: DropPos, into: HTMLElement | null = null, first = false) {
     // 폴더 한가운데에 대면 그 폴더를 펼치고, 폴더 맨 끝(마지막 자식 아래, 비었으면 폴더 행 아래)에 들여쓴 슬롯을 연다.
     // 마우스가 슬롯 위로 내려와도 (마지막 자식의 'after' 와 같은 자리라) 슬롯과 강조를 그대로 둔다
-    if (!into && intoLi && row && row === gapRow && pos === 'after') return;
+    if (!into && intoLi && row && row === gapRow && pos === gapPos) return;
     let target = row;
     let want: DropPos = row && (pos === 'before' || pos === 'after') ? pos : '';
     let slotLeft = '';
@@ -68,12 +68,17 @@
       const li = into.closest('li');
       const open = into.querySelector('[aria-expanded]')?.getAttribute('aria-expanded') === 'true';
       if (li !== intoLi) { clearInto(); intoLi = li; li?.classList.add('drop-target'); }
-      if (open && li) {
+      const left = `${8 + (Number(into.style.getPropertyValue('--d')) + 1) * IND}px`;
+      if (first) {
+        // 펼친 폴더의 맨 앞: 첫 자식 앞에 들여쓴 슬롯을 연다
+        const kid = li?.querySelector<HTMLElement>(':scope > .kids > li > .row') ?? null;
+        target = kid; want = kid ? 'before' : ''; slotLeft = kid ? left : '';
+      } else if (open && li) {
         const rows = li.querySelectorAll<HTMLElement>('.row');
         target = rows[rows.length - 1];
         want = 'after';
-        slotLeft = `${8 + (Number(into.style.getPropertyValue('--d')) + 1) * IND}px`;
-      } else { target = null; want = ''; }
+        slotLeft = left;
+      } else { target = into; want = 'after'; slotLeft = left; } // 접힌 폴더: 폴더 행 아래에 들여쓴 슬롯
     } else if (intoLi) clearInto();
     if (target === gapRow && want === gapPos) { if (slotLeft && target) target.style.setProperty('--slot-left', slotLeft); return; }
     clearTimeout(gapTimer);
@@ -87,24 +92,25 @@
     gapTimer = setTimeout(() => r.classList.add(want === 'before' ? 'slot-before' : 'slot-after'), into ? 0 : SLOT_DELAY);
   }
   dndUi.slotRect = () => {
-    if (!intoLi || !gapRow || gapPos !== 'after' || !gapRow.classList.contains('slot-after')) return null;
+    if (!intoLi || !gapRow || !gapPos || !gapRow.classList.contains(gapPos === 'after' ? 'slot-after' : 'slot-before')) return null;
     const r = gapRow.getBoundingClientRect();
     const left = parseFloat(gapRow.style.getPropertyValue('--slot-left')) || 0;
-    return { left: r.left + left, top: r.bottom, width: r.width - left, height: r.height };
+    return { left: r.left + left, top: gapPos === 'after' ? r.bottom : r.top - r.height, width: r.width - left, height: r.height };
   };
   dndUi.indicate = (row: HTMLElement | null, pos: DropPos) => {
     if (!indEl || !navEl) return;
     const slot = animOn() && !!row && (pos === 'before' || pos === 'after');
-    const into = animOn() && !!row && pos === 'into' ? row : null;
-    showGap(slot ? row : null, slot ? pos : '', into);
-    if (!row || !pos || slot) { indEl.style.display = 'none'; return; }
+    const into = animOn() && !!row && (pos === 'into' || pos === 'first') ? row : null;
+    showGap(slot ? row : null, slot ? pos : '', into, pos === 'first');
+    // 폴더 안으로 넣을 때(into)는 상자를 행 위에 덮지 않는다: 폴더 이름이 가려지므로 행 강조(.drop-target)와 슬롯만 보인다
+    if (!row || !pos || slot || into) { indEl.style.display = 'none'; return; }
     const n = navEl.getBoundingClientRect();
     const r = row.getBoundingClientRect();
     const top = r.top - n.top + navEl.scrollTop;
     indEl.style.display = 'block';
     indEl.style.left = `${r.left - n.left + navEl.scrollLeft}px`;
     indEl.style.width = `${r.width}px`;
-    if (pos === 'into') {
+    if (pos === 'into' || pos === 'first') {
       indEl.className = 'drop-ind box';
       indEl.style.top = `${top}px`;
       indEl.style.height = `${r.height}px`;
@@ -187,7 +193,7 @@
   $effect(() => {
     void view;
     void tick().then(() => {
-      const h = navEl?.querySelector<HTMLElement>('.row')?.offsetHeight;
+      const h = navEl?.querySelector<HTMLElement>('.row')?.getBoundingClientRect().height; // 소수 높이(iPad 등)도 그대로 — 반올림하면 쌓인 sticky 행 사이에 틈이 벌어진다
       if (h) rowH = h;
     });
   });

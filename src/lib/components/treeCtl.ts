@@ -37,7 +37,7 @@ export const TREE_CTL = Symbol('treeCtl');
 /** 끌고 있는 항목(트리 전체가 공유). nodes 는 선택된 항목을 끌 때 함께 움직이는 묶음(정규화됨, 둘 이상일 때만 채운다) */
 export interface DragState { node: DocNode | null; hint: string; nodes?: DocNode[] }
 
-export type DropPos = '' | 'before' | 'after' | 'into';
+export type DropPos = '' | 'before' | 'after' | 'into' | 'first';
 /**
  * 놓을 위치 표시: 행마다 반응형 상태를 바꾸면 끄는 동안 모든 행이 다시 계산돼 표시가 마우스를 늦게 따라온다.
  * 그래서 표시 요소 하나를 DocTree 가 직접 옮기게 하고(indicate), 마지막 위치만 여기에 적어 둔다.

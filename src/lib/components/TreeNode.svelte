@@ -184,11 +184,17 @@
   let hoverTimer: ReturnType<typeof setTimeout> | undefined;
   const isSelfOrChild = (src: DocNode, destDir: string) => src.type === 'dir' && (destDir === src.path || destDir.startsWith(src.path + '/'));
 
-  function posOf(e: DragEvent): 'before' | 'after' | 'into' {
-    const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
+  /** 폴더는 '안으로'가 가장 넓다. 폴더 앞(위 15%)만 형제 앞이고, 펼쳐진 폴더는 나머지가 '맨 앞 자식 자리(first)'다.
+   * 접힌·빈 폴더는 아래 15% 만 형제 뒤이고, 열린 슬롯 위(행 밖)에 올라가도 '안으로'를 유지한다 */
+  function posOf(e: DragEvent): 'before' | 'after' | 'into' | 'first' {
+    const row = e.currentTarget as HTMLElement;
+    const r = row.getBoundingClientRect();
     const y = (e.clientY - r.top) / r.height;
-    if (node.type === 'dir') return y < 0.25 ? 'before' : y > 0.75 ? 'after' : 'into';
-    return y < 0.5 ? 'before' : 'after';
+    if (node.type !== 'dir') return y < 0.5 ? 'before' : 'after';
+    if (y < 0.15) return 'before';
+    if (open && node.children?.length) return 'first';
+    if (y > 1) return row.classList.contains('slot-after') && !row.style.getPropertyValue('--slot-left') ? 'after' : 'into';
+    return y > 0.85 ? 'after' : 'into';
   }
   // 끌기 시작 뒤 잠깐(고스트 이미지가 만들어진 다음) 끌던 항목이 있던 자리를 슬라이드로 접어 목록이 좁아지게 한다. 끝나면 되돌린다
   const LIFT_DELAY = 140;
@@ -251,17 +257,19 @@
     if (e.dataTransfer) e.dataTransfer.effectAllowed = 'move';
     const row = e.currentTarget as HTMLElement;
     const r = row.getBoundingClientRect();
-    // 여러 개를 끌 때는 브라우저가 만드는 끌기 이미지에 배지가 없으므로 배지를 단 복제본을 이미지로 쓴다
-    if (grp.length > 1 && e.dataTransfer) {
+    // 끌기 이미지는 커서 바로 위에 뜨게 한다(행 높이만큼 위). 커서 밑에 있으면 놓을 폴더의 이름·강조를 가린다.
+    // 여러 개를 끌 때는 배지를 단 복제본을 쓴다
+    const lift = r.height + 4;
+    if (e.dataTransfer) {
       const img = ghostOf(row, grp.length);
-      Object.assign(img.style, { position: 'fixed', top: '-1000px', left: '0', width: `${r.width}px`, height: `${r.height}px`, margin: '0' });
+      Object.assign(img.style, { position: 'fixed', top: '-1000px', left: '0', width: `${r.width}px`, height: `${r.height}px`, margin: '0', opacity: '0.92' });
       document.body.appendChild(img);
-      e.dataTransfer.setDragImage(img, e.clientX - r.left, e.clientY - r.top);
+      e.dataTransfer.setDragImage(img, e.clientX - r.left, lift);
       setTimeout(() => img.remove(), 0);
     }
     // 놓을 때 날려 보낼 고스트: 끌기 시작 시점의 행 모양을 복제해 두고(곧 목록에서 접힌다), 잡은 위치를 기억한다
     if (animOn()) {
-      dndUi.ghost = { el: ghostOf(row, grp.length), dx: e.clientX - r.left, dy: e.clientY - r.top, width: r.width, height: r.height };
+      dndUi.ghost = { el: ghostOf(row, grp.length), dx: e.clientX - r.left, dy: lift, width: r.width, height: r.height };
     }
     liftSource(row.closest('li'));
   }
@@ -272,7 +280,7 @@
     const srcs = dragged();
     if (srcs.some((s) => s.path === node.path)) return; // 끌던 항목(묶음의 구성원)에게는 놓을 수 없다
     const pos = posOf(e);
-    const dest = pos === 'into' ? node.path : parent;
+    const dest = pos === 'into' || pos === 'first' ? node.path : parent;
     if (srcs.some((s) => isSelfOrChild(s, dest))) return;
     e.preventDefault();
     e.stopPropagation();
@@ -283,6 +291,7 @@
     const many = srcs.length > 1 ? `선택한 ${srcs.length}개를 ` : '';
     // 안내 줄은 위치가 선만으로 알 수 없는 경우에만 쓴다(같은 문장이면 다시 대입해도 화면은 바뀌지 않는다)
     if (pos === 'into') drag.hint = `${many}'${node.name}' 폴더 맨 끝에 넣습니다`;
+    else if (pos === 'first') drag.hint = `${many}'${node.name}' 폴더 맨 앞에 넣습니다`;
     else if (srcs.some((s) => dirOf(s) !== dest)) drag.hint = `${many}${where}로 옮깁니다`;
     else drag.hint = '';
     // 접힌 폴더 위에 잠깐 머물면 펼친다
@@ -291,7 +300,7 @@
   }
   function onDragLeave() { clearTimeout(hoverTimer); } // 표시는 목록을 벗어날 때(DocTree)·놓을 때 거둔다 — 행 사이를 지날 때 깜빡이지 않게
   // 놓은 자리: 형제 사이면 슬롯이 열려 있던 곳(아직 덜 열렸으면 열릴 자리), 폴더 안이면 그 폴더 행
-  function landingRect(row: HTMLElement, pos: 'before' | 'after' | 'into'): FlyRect {
+  function landingRect(row: HTMLElement, pos: 'before' | 'after' | 'into' | 'first'): FlyRect {
     const r = row.getBoundingClientRect();
     const gap = parseFloat(getComputedStyle(row).marginTop) || 0;
     const top = pos === 'before' ? r.top - gap : pos === 'after' ? r.bottom : r.top;
@@ -324,7 +333,7 @@
     const row = e.currentTarget as HTMLElement;
     const ghost = dndUi.ghost;
     const at = { x: e.clientX, y: e.clientY };
-    const into = pos === 'into';
+    const into = pos === 'into' || pos === 'first';
     // 폴더 안쪽에 슬롯이 열려 있으면 고스트는 그 슬롯으로 날아간다(없으면 폴더 행으로)
     const slotAt = into ? dndUi.slotRect() : null;
     const landing = slotAt ?? landingRect(row, pos);
@@ -348,15 +357,16 @@
     // 폴더 안으로 넣으면 그 폴더 맨 끝에, 형제 사이에 놓으면 그 자리에 끼워 넣는다. 글·폴더 혼합, 여러 개도 상대 순서를 유지한다
     const names = srcs.map((s) => s.name);
     const current = siblings(dest); // 놓기 직전 화면에 보이던 순서(아직 옮기기 전이면 옮길 항목이 없다)
+    const head = pos === 'first' ? current.find((n) => !names.includes(n)) : undefined; // 폴더 맨 앞에 넣을 때 그 앞에 서게 될 항목
     if (many) {
       const cur = [...current, ...names.filter((n) => !current.includes(n))];
-      if (into) moveManyInOrder(dest, cur, names, undefined);
+      if (into) moveManyInOrder(dest, cur, names, head);
       else {
         const sib = cur.filter((n) => !names.includes(n));
         const idx = sib.indexOf(node.name);
         moveManyInOrder(dest, cur, names, pos === 'before' ? node.name : sib[idx + 1]);
       }
-    } else if (into) moveInOrder(dest, current, src.name, undefined);
+    } else if (into) moveInOrder(dest, current, src.name, head);
     else {
       const sib = current.filter((n) => n !== src.name);
       const idx = sib.indexOf(node.name);
@@ -446,7 +456,7 @@
   :global(.tree.dnd) .row { transition: margin 170ms var(--ease-out, cubic-bezier(0.2, 0.8, 0.2, 1)); }
   .row:global(.slot-before) { margin-top: var(--row-h, 28px); }
   /* 폴더 안쪽 슬롯(놓으면 폴더 맨 끝에 들어간다): 자식 들여쓰기 위치에서 시작한다 */
-  .row:global(.slot-after[style*="--slot-left"])::after { left: var(--slot-left); }
+  .row:global(.slot-after[style*="--slot-left"])::after, .row:global(.slot-before[style*="--slot-left"])::before { left: var(--slot-left); }
   /* 끌어 넣을 폴더: 행을 진하게, 폴더 범위(자식 영역)에 옅은 색을 입혀 목록이 길어도 어느 폴더인지 알아본다 */
   li:global(.drop-target) > .row, li:global(.drop-target) > .row.stick { background: var(--accent-soft); }
   li:global(.drop-target) > .row .label { font-weight: 600; color: var(--primary); }
@@ -467,7 +477,9 @@
   /* 열린 글: 은은한 강조색 배경 + 굵은 글씨(막대·테두리 없이). 선택한 폴더: 배경 없이 굵게 + 강조 글자색 */
   .row.active { background: var(--accent-soft); }
   .row.active .label { font-weight: 600; color: var(--text); }
-  .row.selected, .row.stick.selected { background: transparent; }
+  .row.selected { background: transparent; }
+  /* 위에 붙는(sticky) 행은 어떤 상태에서도 불투명해야 한다. 투명하면 아래로 스크롤되는 행이 비쳐 보인다 */
+  .row.stick.selected { background: var(--stick-bg, var(--surface)); }
   .row.selected .label { font-weight: 600; color: var(--primary); }
   .row.selected:hover, .row.selected:focus-within, .row.stick.selected:hover { background: var(--hover); }
   /* 다중 선택된 행: 강조색 윤곽 + 배경(열린 글 .active 는 배경만, 새 글 폴더 .selected 는 굵은 글씨라 윤곽이 있으면 선택된 것으로 구분된다) */
@@ -490,7 +502,9 @@
   .kids { position: relative; }
 
   /* 스크롤하면 펼친 폴더 이름이 위에 남는다. 위 단계 폴더 아래에 쌓이도록 단계 × 행 높이만큼 내려 붙인다 */
-  .row.stick { position: sticky; top: calc(var(--d) * var(--row-h, 28px)); z-index: calc(20 - var(--d)); background: var(--stick-bg, var(--surface)); }
+  .row.stick { position: sticky; top: calc(var(--d) * var(--row-h, 28px)); z-index: calc(20 - var(--d)); background: var(--stick-bg, var(--surface));
+    /* 행 높이가 소수(iPad 등)여서 쌓인 행 사이에 생기는 가는 틈을 같은 색 1px 로 메운다 */
+    box-shadow: 0 1px 0 0 var(--stick-bg, var(--surface)); }
   .row.stick:hover, .row.stick:focus-within { background: var(--hover); }
   .label :global(mark) { background: color-mix(in srgb, var(--accent) 30%, transparent); color: inherit; border-radius: 2px; padding: 0; }
 </style>
